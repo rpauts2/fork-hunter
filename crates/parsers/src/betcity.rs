@@ -422,6 +422,9 @@ impl BetcityParser {
 
     fn prematch_urls() -> &'static [&'static str] {
         &[
+            // Probe the bookmaker's unfiltered catalogue before the football-only fallbacks.
+            // If id_sp=0 is not supported, fetch_best_api_result keeps the richer valid fallback.
+            "https://ad.betcity.ru/d/off/events?rev=2&id_sp=0&add=main,ext,name_sp,name_ch&ver=69&csn=ooca9s",
             "https://ad.betcity.ru/d/off/events?rev=2&id_sp=1&add=main,ext,name_sp,name_ch&ver=69&csn=ooca9s",
             "https://ad.betcity.ru/d/off/events?id_sp=1&ch_id=0&gr_id=0&add=main,ext,name_sp,name_ch&rev=2&ver=69&csn=ooca9s",
             "https://ad.betcity.ru/d/off/events?id_sp=1&ch_id=0&gr_id=0&rev=2&ver=69&csn=ooca9s",
@@ -1883,6 +1886,13 @@ mod tests {
     use shared::{Event, Odd};
     use std::collections::HashMap;
     use std::time::Duration;
+
+    #[test]
+    fn prematch_catalogue_probes_unfiltered_sports_before_football_fallbacks() {
+        let urls = BetcityParser::prematch_urls();
+        assert!(urls[0].contains("id_sp=0"));
+        assert!(urls[1].contains("id_sp=1"));
+    }
 
     #[test]
     fn preserves_team_scope_for_individual_totals_and_handicaps() {

@@ -60,10 +60,10 @@ impl ZenitParser {
     const RECENT_RUNTIME_PREMATCH_EVENTS: usize = 3497;
 
     // Retry configuration
-    const MAX_RETRIES: u32 = 3;
+    const MAX_RETRIES: u32 = 2;
     const INITIAL_BACKOFF_MS: u64 = 500;
     const MAX_BACKOFF_MS: u64 = 5000;
-    const REQUEST_TIMEOUT_SECS: u64 = 30;
+    const REQUEST_TIMEOUT_SECS: u64 = 15;
 
     // Sport IDs
     const SPORT_FOOTBALL: u64 = 1;
@@ -82,7 +82,7 @@ impl ZenitParser {
     const PAGE_STEP: usize = 3000;
     const PAGE_LENGTH: &str = "3000";
     const GAME_BATCH_SIZE: usize = 200;
-    const MAX_CONCURRENT_SPORT_FETCHES: usize = 3;
+    const MAX_CONCURRENT_SPORT_FETCHES: usize = 8;
 
     pub fn new(client: Arc<Client>) -> Self {
         Self { client }
