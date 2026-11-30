@@ -1,0 +1,49 @@
+name: Russian Bookmaker Runtime Audit
+
+on:
+  push:
+    branches:
+      - work/core-engine-refactor
+    paths:
+      - ".github/workflows/runtime-parser-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: russian-bookmaker-runtime-audit
+  cancel-in-progress: false
+
+jobs:
+  runtime-audit:
+    name: Direct bookmaker feed audit (17 partners)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run direct runtime diagnostics
+        id: diagnostics
+        run: |
+          mkdir -p artifacts/nightly/runtime
+          cargo run -p parsers --bin runtime_parser_diagnostics -- \
+            --json-out artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json \
+            sportbet marathon baltbet betboom betcity betm bettery fonbet leon ligastavok \
+            melbet olimp pari winline zenit bet24 tennisi
+
+      - name: Upload runtime audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: russian-bookmaker-runtime-audit
+          path: artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json
+          if-no-files-found: warn
+          retention-days: 7
