@@ -1323,6 +1323,30 @@ mod parser_identity_tests {
     fn shared_platform_resolves_missing_event_name_from_source_taxonomy() {
         let client = Arc::new(reqwest::Client::builder().build().expect("client"));
         let factors = FactorsCatalog::new(client, "https://line51.tf39be-resources.com", 3000);
+        factors.parse_catalog(&serde_json::json!({
+            "configs": [
+                {
+                    "sports": ["29086"],
+                    "markets": [{
+                        "caption": "Исходы",
+                        "tag": "result",
+                        "marketEventKindsSets": [{"factorSets": [{"columns": [
+                            {"caption": "1", "columnType": 1, "factors": ["921"]}
+                        ]}]}]
+                    }]
+                },
+                {
+                    "sports": ["11634"],
+                    "markets": [{
+                        "caption": "Победитель",
+                        "tag": "to_win",
+                        "marketEventKindsSets": [{"factorSets": [{"columns": [
+                            {"caption": "1", "columnType": 1, "factors": ["921"]}
+                        ]}]}]
+                    }]
+                }
+            ]
+        }));
         let payload = serde_json::json!({
             "sports": [
                 {
@@ -1383,6 +1407,18 @@ mod parser_identity_tests {
         assert_eq!(parsed[0].0.league, "Dota 2. BLAST Slam");
         assert_eq!(parsed[1].0.sport, Sport::Cricket);
         assert_eq!(parsed[1].0.league, "T20. Индия. Лига Ньюлендс");
+        assert_eq!(
+            parsed[0].0.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64),
+            Some(29086)
+        );
+        assert_eq!(
+            parsed[1].0.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64),
+            Some(11634)
+        );
+        assert_eq!(parsed[0].1.len(), 1);
+        assert_eq!(parsed[0].1[0].market, "1X2");
+        assert_eq!(parsed[1].1.len(), 1);
+        assert_eq!(parsed[1].1[0].market, "Winner");
         assert_eq!(
             parsed[0]
                 .0
