@@ -83,6 +83,9 @@ impl ZenitParser {
     const PAGE_LENGTH: &str = "3000";
     const GAME_BATCH_SIZE: usize = 200;
     const MAX_CONCURRENT_SPORT_FETCHES: usize = 8;
+    // Raw Ross payloads are not yet normalized into actionable odds; keep their
+    // diagnostic capture bounded so they cannot stall the main event feed.
+    const MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT: usize = 200;
 
     pub fn new(client: Arc<Client>) -> Self {
         Self { client }
@@ -687,6 +690,16 @@ impl ZenitParser {
 
         let mut ordered_game_ids = game_ids.iter().cloned().collect::<Vec<_>>();
         ordered_game_ids.sort_unstable();
+        let advertised_game_count = ordered_game_ids.len();
+        ordered_game_ids.truncate(Self::MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT);
+        let omitted_game_count = advertised_game_count.saturating_sub(ordered_game_ids.len());
+        info!(
+            is_live,
+            advertised_game_count,
+            requested_game_count = ordered_game_ids.len(),
+            omitted_game_count,
+            "Zenit additional-market diagnostic capture budget"
+        );
         let mut payloads = HashMap::new();
         let mut failed_batches = 0usize;
 
@@ -709,7 +722,9 @@ impl ZenitParser {
         let attached = Self::attach_ross_payloads(events, payloads);
         info!(
             is_live,
-            advertised_games = ordered_game_ids.len(),
+            advertised_games = advertised_game_count,
+            requested_games = ordered_game_ids.len(),
+            omitted_games = omitted_game_count,
             returned_games = response_game_count,
             attached_games = attached,
             failed_batches,
@@ -890,7 +905,7 @@ impl ZenitParser {
             .await?;
 
         let sports = Self::parse_available_sports(&json)?;
-        debug!(sports_count = sports.len(), "Zenit available sports parsed");
+        info!(sports_count = sports.len(), "Zenit available sports parsed");
         Ok(sports)
     }
 
@@ -2487,11 +2502,11 @@ impl BookmakerParser for ZenitParser {
         for (sport_id, advertised_event_count, result) in prematch_results {
             match result {
                 Ok((events, odds)) => {
-                    debug!(
+                    info!(
                         sport_id,
                         advertised_event_count,
                         parsed_event_count = events.len(),
-                        "Zenit sport catalogue completeness"
+                        "Zenit sport catalogue fetched"
                     );
                     all_events.extend(events);
                     all_odds.extend(odds);
