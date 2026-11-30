@@ -285,7 +285,9 @@ impl TennisiParser {
                 continue;
             }
 
-            let body = response.text().await?;
+            // Tennisi's public CGI pages are served in Windows-1251; decoding as UTF-8
+            // corrupts Cyrillic team/league labels and causes valid event rows to be discarded.
+            let body = response.text_with_charset("windows-1251").await?;
             if body.trim().is_empty() {
                 last_error = Some(format!("Tennisi returned empty body for {url}").into());
                 if attempt == 0 {
