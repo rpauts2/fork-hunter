@@ -1,6 +1,6 @@
 # Fork Hunter Pro — Russian bookmaker parser inventory
 
-Audit date: 2026-11-30 (latest direct-feed market-depth sample: 2026-11-27 04:23 UTC; Tennisi status rechecked against current 1Cupis partner/rates pages on 2026-11-30).
+Audit date: 2026-11-30 (latest synchronized 17-partner runtime sample: 2026-11-30 12:23 UTC; Tennisi status rechecked against current 1Cupis partner/rates pages on 2026-11-30).
 Regulatory scope: all 20 operators in the FNS list linked below. The current 1Cupis partner and rates pages list 17 active operators, including Tennisi. The synchronized parser runtime sweep still covers 16 operators because Tennisi's post-relaunch direct event/odds feed has not yet been verified; Poolbet, Golden Bet and ABET remain outside the active operator list.
 
 **Integration policy: direct bookmaker sources only.** Functional ingestion may use only an operator-published API/feed, the operator's own public website endpoints where access is permitted, or a feed/session explicitly authorized by that operator. Third-party odds aggregators (including API-SPORT, ODDSCORP, Odds-API.io and OpticOdds) are excluded from the architecture: no adapters, fallbacks, ingestion or production dependencies. No CAPTCHA, QRATOR, Cloudflare, authentication or regional restriction is bypassed.
@@ -29,6 +29,39 @@ Detailed first-party access findings are recorded in [RUSSIAN_BK_FEED_ACCESS_RES
 - The nightly KPI exit was **2 / fail** because the 04:06 UTC sample did not reach the configured event-volume thresholds: 0/12 live volume targets and 11/12 prematch targets passed. This is a volume shortfall in a low-activity time window, not a structural parser-quality failure. Recheck during peak hours before changing parser extraction.
 - bookmaker_quote_freshness_verified=false remains in force. The sample timestamps are ingestion times and do not prove when the bookmaker last updated a specific price.
 
+## Runtime validation — 2026-11-30 12:23 UTC (17 current partners)
+
+- Direct runtime artifact: [GitHub Actions run 46417661324](https://github.com/rpauts2/fork-hunter/actions/runs/46417661324) — artifact `russian-bookmaker-runtime-audit`.
+- **11/17 feeds returned live/prematch events and usable odds and passed structural checks.** The 6 sources with no usable runtime feed in this environment were BetBoom, Bet-M, Liga Stavok, MelBet, Olimp and Tennisi.
+- Reachable feeds returned **25,946 events** (1,469 live / 24,477 prematch), **590,334 valid odds**, and 25,811 events with at least one usable quote. Structural checks: **0 duplicate event IDs, 0 duplicate odds IDs, 0 invalid odds and 0 stale ingestion timestamps**.
+- The configured volume gate passed **1/17** operators in this 12:23 UTC (15:23 Moscow) snapshot. Live thresholds passed for 4/17 (SportBet, Leon, Winline, Zenit); prematch thresholds passed for 1/17 (SportBet). The other 10 reachable feeds passed structural quality but were below one or both volume thresholds. This is an off-peak volume sample, not proof that those feeds are broken: the earlier 2026-11-26 14:05 UTC sample passed 12/16. A daily peak-hour audit is now scheduled for 14:00 UTC (17:00 Moscow).
+- Per-operator counts are events **with usable odds**, not all event objects:
+
+| Operator | Live / target | Prematch / target | Structural result | Runtime status |
+|---|---:|---:|---|---|
+| SportBet | 41 / 25 | 1,324 / 1,000 | Pass | Full KPI passed |
+| Marathon | 133 / 150 | 2,034 / 3,000 | Pass | Volume short |
+| Baltbet | 136 / 150 | 2,343 / 3,000 | Pass | Volume short |
+| BetBoom | 0 / 150 | 0 / 3,000 | No feed | QRATOR HTTP 401 |
+| Betcity | 137 / 140 | 2,829 / 3,000 | Pass | Volume short |
+| Bet-M | 0 / 150 | 0 / 3,000 | No feed | No events received |
+| Bettery | 135 / 150 | 2,033 / 3,000 | Pass | Volume short |
+| Fonbet | 125 / 150 | 2,033 / 3,000 | Pass | Volume short |
+| Leon | 170 / 100 | 2,679 / 2,800 | Pass | Live passed; prematch short |
+| Liga Stavok | 0 / 150 | 0 / 3,000 | No feed | QRATOR warm-up blocked |
+| MelBet | 0 / 150 | 0 / 3,000 | No feed | Runtime wall-clock timeout |
+| Olimp | 0 / 100 | 0 / 1,450 | No feed | Former API route returns HTML, not JSON |
+| PARI | 117 / 150 | 2,035 / 3,000 | Pass | Volume short |
+| Winline | 146 / 100 | 2,121 / 2,500 | Pass | Live passed; prematch short |
+| Zenit | 155 / 125 | 2,928 / 3,000 | Pass | Live passed; prematch short by 72 |
+| Bet24 | 123 / 150 | 2,034 / 3,000 | Pass | Volume short |
+| Tennisi | 0 / 150 | 0 / 3,000 | No feed | No events received after announced return |
+
+- **Zenit is now reachable again:** bounded parallel sport fetching and a capped raw Ross diagnostic pass returned 155 live and 2,928 prematch events with 22,236 odds in this sample. Its extra Ross payload remains raw and is sampled for at most 200 games per sport; it is not yet normalized into additional actionable markets.
+- The BetCity `id_sp=0` first-party catalogue probe did not bring the feed to its 3,000-event target. It remains a diagnostic candidate, not evidence of full-market coverage.
+- Olimp's current response body is the bookmaker's HTML application shell rather than the expected JSON. The old `/api/v4/0/{live,line/top}` route is not currently usable from this runner; no alternate API version has been guessed.
+- `bookmaker_quote_freshness_verified=false` remains in force. The parser timestamps are ingestion times, not bookmaker-side quote-update timestamps.
+
 ## Readiness definitions
 
 - **Full runtime gate passed** — real feed returns both live and prematch events, valid odds linked to the correct events, no duplicate IDs, ingestion timestamps are current, and the current event-volume gates pass. This does not by itself prove bookmaker-side quote freshness.
@@ -43,11 +76,14 @@ The current 1Cupis partner and rates pages (https://1cupis.ru/info/partners/ and
 
 ## Parser hardening update — 2026-11-30
 
-The current Rust parser branch was validated by GitHub Actions run [46348235265](https://github.com/rpauts2/fork-hunter/actions/runs/46348235265): compilation of the parser crate and all targets passed; **507 parser unit tests passed, 0 failed, 2 network-only diagnostics ignored**; parser factory integration tests passed; and `cargo fmt -p parsers -- --check` passed. This is code/test validation, not a fresh 16-bookmaker live-feed sweep.
+The current Rust parser branch was validated by GitHub Actions run [46417661275](https://github.com/rpauts2/fork-hunter/actions/runs/46417661275): compilation of the parser crate and all targets passed; **509 parser unit tests passed, 0 failed, 2 network-only diagnostics ignored**; parser factory integration tests (4), general integration tests (12), tennis integration tests (2), and `cargo fmt -p parsers -- --check` passed. This is code/test validation; the live-feed result is recorded in the 2026-11-30 runtime section above.
 
 - **Bet-M:** the diagnostic headless parser now discovers iframe URLs on public pages, navigates only HTTPS URLs whose host is exactly `sport.bet-m.ru`, and caps the combined lazy-discovery pass at two first-party frame probes per route. Frame contents are parsed in the parent route's sport/live context. The official page still returned HTTP 403 from the development region in the prior direct probe, so event/odds payload and production readiness remain unverified; parser and scan execution remain disabled.
-- **Zenit:** numeric and string IDs are now both accepted when resolving league/region/tournament dictionary references. Discovered game IDs are trimmed before runtime diagnostics compare them with raw event keys. Expanded Ross markets remain preserved as raw first-party payload in `Event.extra` until selection, period and line semantics are explicitly mapped; they are not emitted as guessed odds.
+- **Zenit:** numeric and string IDs are accepted when resolving league/region/tournament dictionary references, and discovered game IDs are trimmed. Sport catalogues are fetched concurrently with a bounded Tokio task set. Request timeouts/retries were tightened; raw Ross expansion is capped at 200 games per sport so it cannot block the main feed. The 2026-11-30 runtime audit now returned live and prematch odds. Expanded Ross markets remain preserved as raw first-party payload in `Event.extra`; they are not emitted as guessed odds until selection, period and line semantics are explicitly mapped.
 - **Winline:** the legacy DOM/JSON fallback preserves string event IDs instead of replacing them with a synthetic team-name key. The active WebSocket feed path is unchanged.
+- **Shared Line51 feeds (Marathon, Bettery, Baltbet, Bet24, Fonbet, PARI):** events with no safely classified, valid price are no longer published into the scanner's actionable event set. This raised their structural odds coverage to 100% in the fresh runtime sample without fabricating prices.
+- **Betcity:** a direct `id_sp=0` prematch catalogue candidate is probed before the football-specific endpoints; it did not yet satisfy the prematch volume gate.
+- **Olimp:** malformed JSON diagnostics now include a bounded response prefix. The current first-party endpoint returned the site's HTML shell, so the parser remains unverified rather than treating the HTML as a feed.
 - **Tennisi:** its current 1Cupis partner status is recorded separately from runtime scan eligibility. It remains disabled until its first-party CGI line returns real events and priced markets after the announced return.
 
 
