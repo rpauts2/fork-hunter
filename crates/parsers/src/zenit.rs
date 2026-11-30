@@ -971,10 +971,10 @@ impl ZenitParser {
         region_names: &HashMap<String, String>,
         info_names: &HashMap<String, String>,
     ) -> String {
-        let lid = game_obj.get("lid").and_then(|value| value.as_u64());
-        let rid = game_obj.get("rid").and_then(|value| value.as_u64());
-        let tid = game_obj.get("tid").and_then(|value| value.as_u64());
-        let ti_id = game_obj.get("ti_id").and_then(|value| value.as_u64());
+        let lid = game_obj.get("lid").and_then(Self::parse_u64_value);
+        let rid = game_obj.get("rid").and_then(Self::parse_u64_value);
+        let tid = game_obj.get("tid").and_then(Self::parse_u64_value);
+        let ti_id = game_obj.get("ti_id").and_then(Self::parse_u64_value);
 
         if let Some(name) = lid
             .map(|value| value.to_string())
@@ -2151,6 +2151,49 @@ mod tests {
                 "unexpected fallback mapping for source ID {source_id}"
             );
         }
+    }
+
+    #[test]
+    fn resolves_league_from_numeric_and_string_hierarchy_ids() {
+        let game = json!({
+            "lid": "101",
+            "rid": 202,
+            "tid": "303",
+            "ti_id": "404"
+        });
+        let game_obj = game.as_object().expect("game object");
+        let league_names = HashMap::from([("101".to_string(), "Premier League".to_string())]);
+        let tournament_names =
+            HashMap::from([("303".to_string(), "Top Division".to_string())]);
+        let region_names = HashMap::from([("202".to_string(), "England".to_string())]);
+        let info_names = HashMap::from([("404".to_string(), "Regular Season".to_string())]);
+
+        assert_eq!(
+            ZenitParser::resolve_league(
+                game_obj,
+                &league_names,
+                &tournament_names,
+                &region_names,
+                &info_names
+            ),
+            "Premier League"
+        );
+
+        let fallback_game = json!({
+            "rid": "202",
+            "tid": "303",
+            "ti_id": "404"
+        });
+        assert_eq!(
+            ZenitParser::resolve_league(
+                fallback_game.as_object().expect("fallback game object"),
+                &HashMap::new(),
+                &tournament_names,
+                &region_names,
+                &info_names
+            ),
+            "England. Top Division. Regular Season"
+        );
     }
 
     #[test]
