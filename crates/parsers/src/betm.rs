@@ -751,11 +751,7 @@ impl BetMParser {
         )
         .and_then(|value| value.as_array().cloned())
         .unwrap_or_default();
-        Self::merge_unique_payload_items(
-            &mut payload,
-            &mut fingerprints,
-            initial_payload,
-        );
+        Self::merge_unique_payload_items(&mut payload, &mut fingerprints, initial_payload);
 
         let mut empty_scroll_streak = 0usize;
         for _ in 0..scroll_passes {
@@ -772,11 +768,7 @@ impl BetMParser {
             .and_then(|value| value.as_array().cloned())
             .unwrap_or_default();
             let previous_len = payload.len();
-            Self::merge_unique_payload_items(
-                &mut payload,
-                &mut fingerprints,
-                next_payload,
-            );
+            Self::merge_unique_payload_items(&mut payload, &mut fingerprints, next_payload);
             if payload.len() == previous_len {
                 empty_scroll_streak += 1;
                 if empty_scroll_streak >= 2 {
@@ -903,11 +895,8 @@ impl BetMParser {
                     continue;
                 }
 
-                let mut frame_payload = Self::collect_dom_payload(
-                    &frame_tab,
-                    1,
-                    HEADLESS_FRAME_SCROLL_PASSES,
-                );
+                let mut frame_payload =
+                    Self::collect_dom_payload(&frame_tab, 1, HEADLESS_FRAME_SCROLL_PASSES);
                 if frame_payload.is_empty() {
                     continue;
                 }
@@ -1153,10 +1142,8 @@ mod tests {
         );
         assert!(BetMParser::trusted_sports_frame_url("https://example.com/live").is_none());
         assert!(
-            BetMParser::trusted_sports_frame_url(
-                "https://user:pass@sport.bet-m.ru/live"
-            )
-            .is_none()
+            BetMParser::trusted_sports_frame_url("https://user:pass@sport.bet-m.ru/live")
+                .is_none()
         );
     }
 
