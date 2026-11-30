@@ -458,11 +458,17 @@ pub fn parse_api_response(
                 .or_else(|| value.as_u64().map(|id| id.to_string()))
         });
         let source_sport_numeric_id = event_data.get("sportId").and_then(parse_catalog_id);
-        let (catalog_sport, catalog_league) = resolve_source_taxonomy(
+        let (catalog_sport, catalog_league, catalog_sport_id) = resolve_source_taxonomy(
             source_sport_numeric_id,
             &sports_by_id,
             &tournament_infos_by_id,
         );
+        // Factor catalog sport scopes use the root sport ID. Event sportId may
+        // point to a tournament/segment node; passing that child ID causes
+        // valid reused factor IDs to be quarantined as ambiguous.
+        let factor_sport_id = catalog_sport_id
+            .map(|id| id.to_string())
+            .or_else(|| source_sport_id.clone());
         let name_sport = detect_sport(event_name);
         let sport = if name_sport != Sport::Other {
             name_sport
@@ -480,6 +486,12 @@ pub fn parse_api_response(
             extra.insert(
                 "source_sport_id".to_string(),
                 serde_json::Value::String(source_sport_id.clone()),
+            );
+        }
+        if let Some(root_sport_id) = catalog_sport_id {
+            extra.insert(
+                "source_sport_root_id".to_string(),
+                serde_json::Value::from(root_sport_id),
             );
         }
 
@@ -515,7 +527,7 @@ pub fn parse_api_response(
 
                 if catalog_knows_factor {
                     if let Some(factor_def) =
-                        factors.get_factor_for_sport(fid, source_sport_id.as_deref())
+                        factors.get_factor_for_sport(fid, factor_sport_id.as_deref())
                     {
                         let mt = factor_def.market_type.to_lowercase();
                         let sel = factor_def.selection_name.to_lowercase();
@@ -1107,14 +1119,15 @@ fn resolve_source_taxonomy(
     source_sport_id: Option<u64>,
     sports_by_id: &HashMap<u64, &serde_json::Value>,
     tournament_infos_by_id: &HashMap<u64, &serde_json::Value>,
-) -> (Sport, Option<String>) {
+) -> (Sport, Option<String>, Option<u64>) {
     let Some(mut node_id) = source_sport_id else {
-        return (Sport::Other, None);
+        return (Sport::Other, None, None);
     };
 
     let mut sport = Sport::Other;
     let mut league = None;
     let mut segment_name = None;
+    let mut root_sport_id = None;
     let mut visited = HashSet::new();
 
     while visited.insert(node_id) {
@@ -1153,6 +1166,7 @@ fn resolve_source_taxonomy(
                 .and_then(serde_json::Value::as_str)
                 .map(Sport::from_str)
                 .unwrap_or(Sport::Other);
+            root_sport_id = Some(node_id);
             break;
         }
 
@@ -1162,7 +1176,7 @@ fn resolve_source_taxonomy(
         node_id = parent_id;
     }
 
-    (sport, league.or(segment_name))
+    (sport, league.or(segment_name), root_sport_id)
 }
 
 fn detect_sport(event_name: &str) -> Sport {
