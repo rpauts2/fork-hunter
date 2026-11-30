@@ -351,7 +351,6 @@ const HEADLESS_IFRAME_DISCOVERY_JS: &str = r#"(() => {
     return urls;
 })()"#;
 
-
 #[derive(Debug)]
 pub struct BetMParser {
     client: Arc<Client>,
