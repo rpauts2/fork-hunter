@@ -29,6 +29,12 @@ const HEADLESS_ASYNC_EVAL_ATTEMPTS: usize = 18;
 const SPORTSBOOK_SPORT_LIMIT: usize = 5;
 const SPORTSBOOK_EVENT_LIMIT: usize = 20;
 const SPORTSBOOK_HTTP_API_TIMEOUT_MS: u64 = 5_000;
+const MELBET_PER_ROUTE_TIMEOUT_SECS: u64 = 20;
+const PUBLIC_PREFLIGHT_URLS: &[&str] = &[
+    "https://sport.melbet.ru/partner/SportsBook/Home",
+    "https://melbet.ru/ru/sport",
+    "https://www.melbet.ru/ru/sport",
+];
 const TRANSPORT_HINT_TIMELINE_LIMIT: usize = 8;
 const TRANSPORT_HINT_NOTES: &[&str] = &[
     "Melbet transport groundwork captures performance resource timeline and passive transport hints only.",
@@ -107,7 +113,7 @@ const HEADLESS_PROBES: &[HeadlessProbe] = &[
         profile: DESKTOP_PROFILE,
     },
     HeadlessProbe {
-        url: "https://melbet.ru/line",
+        url: "https://www.melbet.ru/ru/sport",
         is_live: false,
         surface: MelbetSurface::Desktop,
         route_hint: "desktop-line",
@@ -1563,8 +1569,10 @@ impl MelbetParser {
         Self { client }
     }
 
-    fn runtime_probe_plan() -> [&'static HeadlessProbe; 1] {
-        [&HEADLESS_PROBES[0]]
+    fn runtime_probe_plan() -> [&'static HeadlessProbe; 2] {
+        // Both modes use the operator's current public landing page. The
+        // official sportsbook route is selected separately as /live or /line.
+        [&HEADLESS_PROBES[0], &HEADLESS_PROBES[1]]
     }
 
     fn synthetic_navigation_failure_snapshot(probe: &HeadlessProbe) -> MelbetBootstrapSnapshot {
@@ -1765,7 +1773,9 @@ impl MelbetParser {
             || (probe.surface == MelbetSurface::Desktop
                 && final_url.contains("melbet.ru")
                 && (path == "/ru/sport" || path == "/ru/sport/")
-                && (iframe_match || !snapshot.title.trim().is_empty()))
+                && (iframe_match
+                    || snapshot.title.to_lowercase().contains("melbet")
+                    || snapshot.title.to_lowercase().contains("мелбет")))
     }
 
     fn has_bootstrap_markers(probe: &HeadlessProbe, snapshot: &MelbetBootstrapSnapshot) -> bool {
@@ -2419,7 +2429,7 @@ impl MelbetParser {
                 probe.profile,
                 Some(referer),
                 SPORTSBOOK_NAVIGATION_TIMEOUT_MS,
-                deadline,
+                probe_deadline,
             ) {
                 Ok(tab) => tab,
                 Err(_) => {
@@ -3379,7 +3389,11 @@ impl MelbetParser {
         let mut route_matrix = Vec::new();
 
         for probe in Self::runtime_probe_plan() {
-            if Instant::now() >= deadline {
+            let probe_deadline = std::cmp::min(
+                deadline,
+                Instant::now() + Duration::from_secs(MELBET_PER_ROUTE_TIMEOUT_SECS),
+            );
+            if Instant::now() >= probe_deadline {
                 let blocker = route_matrix
                     .first()
                     .map(Self::summarize_runtime_blocker)
@@ -3485,7 +3499,12 @@ impl MelbetParser {
                     extraction.embedded_route =
                         Self::select_embedded_route(probe, &bootstrap).unwrap_or_default();
                     if let Some((embedded_payload, embedded_bootstrap)) =
-                        Self::extract_embedded_payload(&helper, probe, &bootstrap, deadline)
+                        Self::extract_embedded_payload(
+                            &helper,
+                            probe,
+                            &bootstrap,
+                            probe_deadline,
+                        )
                     {
                         extraction.embedded_payload_len = embedded_payload.len();
                         if embedded_payload.len() > payload.len() {
@@ -3504,7 +3523,12 @@ impl MelbetParser {
             }
             if payload.is_empty() && !bootstrap_is_empty {
                 let http_api_attempt =
-                    Self::extract_sportsbook_http_api_payload(&helper, probe, &bootstrap, deadline);
+                    Self::extract_sportsbook_http_api_payload(
+                        &helper,
+                        probe,
+                        &bootstrap,
+                        probe_deadline,
+                    );
                 extraction.sportsbook_route = http_api_attempt.route.clone();
                 extraction.http_api_seed_count = http_api_attempt.seed_count;
                 extraction.http_api_payload_len = http_api_attempt.payload.len();
@@ -3605,15 +3629,13 @@ impl MelbetParser {
                 }
             }
 
-            if !all_events.is_empty() && probe.surface == MelbetSurface::Desktop {
-                info!(
-                    route_hint = probe.route_hint,
-                    events = all_events.len(),
-                    odds = all_odds.len(),
-                    "Melbet: stopping probe sweep after first ready desktop route"
-                );
-                break;
-            }
+            info!(
+                route_hint = probe.route_hint,
+                route_is_live = probe.is_live,
+                total_events = all_events.len(),
+                total_odds = all_odds.len(),
+                "Melbet: desktop route probe completed; continue to collect the other feed mode"
+            );
         }
 
         if !route_matrix.is_empty() {
@@ -3695,11 +3717,7 @@ impl MelbetParser {
         // A normal request to the official sportsbook is used only to detect
         // an explicit regional denial. We do not try alternate locations,
         // challenge pages, or session/cookie workarounds.
-        let preflight_urls = [
-            "https://sport.melbet.ru/partner/SportsBook/Home",
-            "https://melbet.ru/ru/sport",
-            "https://www.melbet.ru/ru/sport",
-        ];
+        let preflight_urls = PUBLIC_PREFLIGHT_URLS;
         let mut region_blocked_urls = Vec::new();
 
         for url in preflight_urls {
@@ -4807,9 +4825,15 @@ mod tests {
     #[test]
     fn runtime_probe_plan_focuses_desktop_live_route() {
         let plan = MelbetParser::runtime_probe_plan();
-        assert_eq!(plan.len(), 1);
+        assert_eq!(plan.len(), 2);
         assert_eq!(plan[0].route_hint, "desktop-live");
         assert_eq!(plan[0].route_family, "canonical-live");
+        assert!(plan[0].is_live);
+        assert_eq!(plan[1].route_hint, "desktop-line");
+        assert_eq!(plan[1].route_family, "canonical-line");
+        assert!(!plan[1].is_live);
+        assert!(plan.iter().all(|probe| probe.url == "https://www.melbet.ru/ru/sport"));
+        assert!(PUBLIC_PREFLIGHT_URLS.contains(&"https://www.melbet.ru/ru/sport"));
     }
 
     #[test]
