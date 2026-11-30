@@ -260,7 +260,10 @@ impl OlimpParser {
             }
 
             for attempt in 0..MAX_RETRIES {
-                match self.fetch_section_direct(language_id, section, is_live).await {
+                match self
+                    .fetch_section_direct(language_id, section, is_live)
+                    .await
+                {
                     Ok((events, odds)) => {
                         self.circuit_breaker.record_success();
                         for event in events {
