@@ -1,0 +1,66 @@
+name: Olimp Direct First-Party API Probe
+
+on:
+  push:
+    branches:
+      - work/core-engine-refactor
+    paths:
+      - ".github/workflows/olimp-runtime-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  olimp-probe:
+    name: Verify Olimp public live and prematch endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run direct Olimp diagnostics
+        id: diagnostics
+        continue-on-error: true
+        env:
+          RUST_LOG: "parsers::olimp=debug"
+        run: |
+          mkdir -p artifacts/olimp
+          cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit \
+            --json-out artifacts/olimp/runtime_parser_diagnostics_olimp.json olimp
+
+      - name: Upload Olimp probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: olimp-direct-api-probe
+          path: artifacts/olimp/runtime_parser_diagnostics_olimp.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Enforce Olimp runtime KPI
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          report = pathlib.Path("artifacts/olimp/runtime_parser_diagnostics_olimp.json")
+          if not report.exists():
+              print("Olimp probe did not produce its JSON report.")
+              sys.exit(1)
+          data = json.loads(report.read_text(encoding="utf-8"))
+          summary = data.get("summary", {})
+          passed = int(summary.get("passed_reports", 0))
+          total = int(summary.get("total_reports", 0))
+          print(f"Olimp runtime KPI: {passed}/{total} passed.")
+          if total != 1 or passed != 1:
+              sys.exit(1)
+          PY
