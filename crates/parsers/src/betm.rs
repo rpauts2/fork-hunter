@@ -79,22 +79,70 @@ struct Probe {
 }
 
 const PROBES: &[Probe] = &[
-    Probe { url: "https://bet-m.ru/ru/sport/live", is_live: true },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/football", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/basketball", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/tennis", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/ice-hockey", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/table-tennis", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/handball", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/volleyball", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/boxing", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/martial-arts", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/cricket", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/baseball", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/badminton", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/american-football", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/formula/formula-1", is_live: false },
-    Probe { url: "https://bet-m.ru/ru/sport/sports/esports", is_live: false },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/live",
+        is_live: true,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/football",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/basketball",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/tennis",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/ice-hockey",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/table-tennis",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/handball",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/volleyball",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/boxing",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/martial-arts",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/cricket",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/baseball",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/badminton",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/american-football",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/formula/formula-1",
+        is_live: false,
+    },
+    Probe {
+        url: "https://bet-m.ru/ru/sport/sports/esports",
+        is_live: false,
+    },
 ];
 
 const HEADLESS_EXTRACT_JS: &str = r#"(() => {
