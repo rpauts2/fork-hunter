@@ -1408,11 +1408,19 @@ mod parser_identity_tests {
         assert_eq!(parsed[1].0.sport, Sport::Cricket);
         assert_eq!(parsed[1].0.league, "T20. Индия. Лига Ньюлендс");
         assert_eq!(
-            parsed[0].0.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64),
+            parsed[0]
+                .0
+                .extra
+                .get("source_sport_root_id")
+                .and_then(serde_json::Value::as_u64),
             Some(29086)
         );
         assert_eq!(
-            parsed[1].0.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64),
+            parsed[1]
+                .0
+                .extra
+                .get("source_sport_root_id")
+                .and_then(serde_json::Value::as_u64),
             Some(11634)
         );
         assert_eq!(parsed[0].1.len(), 1);
