@@ -423,7 +423,7 @@ impl TennisiParser {
             let remaining_horizons = CATEGORY_HORIZONS
                 .iter()
                 .copied()
-                .filter(|horizon| !super::PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
+                .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
                 .collect::<Vec<_>>();
 
             // Probe the broad and near-term windows first. If a category is
