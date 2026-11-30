@@ -2,7 +2,7 @@ use crate::base::{BookmakerParser, ParserResult};
 use crate::headless_helper::{is_valid_team_name, HeadlessChromeHelper};
 use async_trait::async_trait;
 use chrono::Utc;
-use reqwest::Client;
+use reqwest::{Client, Url};
 use shared::odds::OddsType;
 use shared::{
     DiagnosticSeverity, Event, Odd, ParserDiagnosticCheck, ParserReadiness, ParserReadinessStage,
@@ -19,6 +19,10 @@ const HEADLESS_RETRY_DELAY_MS: u64 = 1_000;
 const HEADLESS_EVAL_ATTEMPTS: usize = 3;
 const HEADLESS_SCROLL_PASSES: usize = 3;
 const HEADLESS_SCROLL_WAIT: Duration = Duration::from_millis(450);
+const HEADLESS_FRAME_WAIT_MS: u64 = 2_500;
+const HEADLESS_FRAME_NAVIGATION_TIMEOUT_MS: u64 = 3_000;
+const HEADLESS_FRAME_SCROLL_PASSES: usize = 2;
+const MAX_FRAME_PROBES_PER_ROUTE: usize = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum RouteKind {
@@ -70,6 +74,10 @@ struct RuntimeProbeStats {
     payload_items: usize,
     parsed_events: usize,
     parsed_odds: usize,
+    frame_urls_discovered: usize,
+    frame_probes_attempted: usize,
+    frame_probes_with_payload: usize,
+    frame_payload_items: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -326,6 +334,23 @@ const HEADLESS_EXTRACT_JS: &str = r#"(() => {
     }
     return results;
 })()"#;
+const HEADLESS_IFRAME_DISCOVERY_JS: &str = r#"(() => {
+    const seen = new Set();
+    const urls = [];
+    for (const frame of Array.from(document.querySelectorAll('iframe[src]'))) {
+        try {
+            const raw = frame.getAttribute('src') || '';
+            const url = new URL(raw, window.location.href);
+            if (url.protocol !== 'https:') continue;
+            const value = url.toString();
+            if (seen.has(value)) continue;
+            seen.add(value);
+            urls.push(value);
+        } catch (_) {}
+    }
+    return urls;
+})()"#;
+
 
 #[derive(Debug)]
 pub struct BetMParser {
@@ -551,7 +576,16 @@ impl BetMParser {
             .get("sourceUrl")
             .and_then(|value| value.as_str())
             .unwrap_or("");
-        let route_kind = RouteKind::from_source_url(source_url);
+        let context_url = item
+            .get("contextUrl")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        let route_context_url = if context_url.is_empty() {
+            source_url
+        } else {
+            context_url
+        };
+        let route_kind = RouteKind::from_source_url(route_context_url);
         let is_live = route_kind.is_live(fallback_live);
         let sport = item
             .get("sport")
@@ -566,7 +600,14 @@ impl BetMParser {
                 }
             })
             .filter(|sport| *sport != Sport::Other)
-            .unwrap_or_else(|| Self::sport_from_source_url(source_url));
+            .unwrap_or_else(|| {
+                let source_sport = Self::sport_from_source_url(source_url);
+                if source_sport != Sport::Other {
+                    source_sport
+                } else {
+                    Self::sport_from_source_url(route_context_url)
+                }
+            });
         let source_event_id = item
             .get("sourceEventId")
             .and_then(|value| value.as_str().map(str::to_string))
@@ -663,6 +704,92 @@ impl BetMParser {
         Some((event, odds))
     }
 
+    fn trusted_sports_frame_url(raw_url: &str) -> Option<String> {
+        let mut url = Url::parse(raw_url.trim()).ok()?;
+        if url.scheme() != "https"
+            || url.host_str() != Some("sport.bet-m.ru")
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return None;
+        }
+        url.set_fragment(None);
+        Some(url.to_string())
+    }
+
+    fn discover_sports_frame_urls(tab: &headless_chrome::Tab) -> Vec<String> {
+        let value = HeadlessChromeHelper::evaluate_json_with_retry(
+            tab,
+            HEADLESS_IFRAME_DISCOVERY_JS,
+            2,
+            HEADLESS_RETRY_DELAY_MS,
+        );
+        let mut seen = HashSet::new();
+        value
+            .and_then(|value| value.as_array().cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|value| value.as_str().map(str::to_string))
+            .filter_map(|url| Self::trusted_sports_frame_url(&url))
+            .filter(|url| seen.insert(url.clone()))
+            .take(MAX_FRAME_PROBES_PER_ROUTE)
+            .collect()
+    }
+
+    fn collect_dom_payload(
+        tab: &headless_chrome::Tab,
+        initial_attempts: usize,
+        scroll_passes: usize,
+    ) -> Vec<serde_json::Value> {
+        let mut payload = Vec::new();
+        let mut fingerprints = HashSet::new();
+        let initial_payload = HeadlessChromeHelper::evaluate_json_with_retry(
+            tab,
+            HEADLESS_EXTRACT_JS,
+            initial_attempts,
+            HEADLESS_RETRY_DELAY_MS,
+        )
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default();
+        Self::merge_unique_payload_items(
+            &mut payload,
+            &mut fingerprints,
+            initial_payload,
+        );
+
+        let mut empty_scroll_streak = 0usize;
+        for _ in 0..scroll_passes {
+            if HeadlessChromeHelper::scroll_page(tab).is_err() {
+                break;
+            }
+            std::thread::sleep(HEADLESS_SCROLL_WAIT);
+            let next_payload = HeadlessChromeHelper::evaluate_json_with_retry(
+                tab,
+                HEADLESS_EXTRACT_JS,
+                1,
+                HEADLESS_RETRY_DELAY_MS,
+            )
+            .and_then(|value| value.as_array().cloned())
+            .unwrap_or_default();
+            let previous_len = payload.len();
+            Self::merge_unique_payload_items(
+                &mut payload,
+                &mut fingerprints,
+                next_payload,
+            );
+            if payload.len() == previous_len {
+                empty_scroll_streak += 1;
+                if empty_scroll_streak >= 2 {
+                    break;
+                }
+            } else {
+                empty_scroll_streak = 0;
+            }
+        }
+
+        payload
+    }
+
     fn merge_unique_payload_items(
         payload: &mut Vec<serde_json::Value>,
         seen: &mut HashSet<String>,
@@ -703,6 +830,7 @@ impl BetMParser {
         let mut all_odds = Vec::new();
         let mut seen_event_ids = HashSet::new();
         let mut seen_odd_ids = HashSet::new();
+        let mut seen_frame_urls = HashSet::new();
         let mut stats = RuntimeProbeStats::default();
 
         for probe in PROBES {
@@ -729,51 +857,76 @@ impl BetMParser {
 
             let mut payload = Vec::new();
             let mut payload_fingerprints = HashSet::new();
-            let initial_payload = HeadlessChromeHelper::evaluate_json_with_retry(
-                &tab,
-                HEADLESS_EXTRACT_JS,
-                HEADLESS_EVAL_ATTEMPTS,
-                HEADLESS_RETRY_DELAY_MS,
-            )
-            .and_then(|value| value.as_array().cloned())
-            .unwrap_or_default();
+            let mut frame_urls = Self::discover_sports_frame_urls(&tab);
             Self::merge_unique_payload_items(
                 &mut payload,
                 &mut payload_fingerprints,
-                initial_payload,
+                Self::collect_dom_payload(&tab, HEADLESS_EVAL_ATTEMPTS, HEADLESS_SCROLL_PASSES),
             );
 
-            // Sportsbooks often lazy-load event cards below the first viewport.
-            // Collect each scroll batch and merge by full source-item fingerprint;
-            // event-level deduplication still happens after semantic parsing.
-            let mut empty_scroll_streak = 0usize;
-            for _ in 0..HEADLESS_SCROLL_PASSES {
-                if HeadlessChromeHelper::scroll_page(&tab).is_err() {
-                    break;
+            // Lazy-loaded public sportsbook frames may expose the actual event line
+            // on the bookmaker-owned sport.bet-m.ru host. Only this exact HTTPS
+            // first-party host is eligible for a separate diagnostic navigation.
+            for frame_url in Self::discover_sports_frame_urls(&tab) {
+                if !frame_urls.contains(&frame_url) {
+                    frame_urls.push(frame_url);
                 }
-                std::thread::sleep(HEADLESS_SCROLL_WAIT);
-                let next_payload = HeadlessChromeHelper::evaluate_json_with_retry(
-                    &tab,
-                    HEADLESS_EXTRACT_JS,
+            }
+            stats.frame_urls_discovered += frame_urls.len();
+
+            for frame_url in frame_urls {
+                if !seen_frame_urls.insert(frame_url.clone()) {
+                    continue;
+                }
+                stats.frame_probes_attempted += 1;
+
+                let frame_tab = match helper.navigate_and_wait_with_timeout(
+                    &frame_url,
+                    HEADLESS_FRAME_WAIT_MS,
+                    HEADLESS_FRAME_NAVIGATION_TIMEOUT_MS,
+                ) {
+                    Ok(tab) => tab,
+                    Err(error) => {
+                        debug!(
+                            url = %frame_url,
+                            error = %error,
+                            "BetM: first-party sports frame navigation failed"
+                        );
+                        continue;
+                    }
+                };
+
+                let frame_text =
+                    HeadlessChromeHelper::get_page_text(&frame_tab).unwrap_or_default();
+                if Self::is_unavailable_page_text(&frame_text) {
+                    stats.unavailable_pages += 1;
+                    continue;
+                }
+
+                let mut frame_payload = Self::collect_dom_payload(
+                    &frame_tab,
                     1,
-                    HEADLESS_RETRY_DELAY_MS,
-                )
-                .and_then(|value| value.as_array().cloned())
-                .unwrap_or_default();
-                let previous_len = payload.len();
+                    HEADLESS_FRAME_SCROLL_PASSES,
+                );
+                if frame_payload.is_empty() {
+                    continue;
+                }
+
+                stats.frame_probes_with_payload += 1;
+                stats.frame_payload_items += frame_payload.len();
+                for item in &mut frame_payload {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert(
+                            "contextUrl".to_string(),
+                            serde_json::Value::String(probe.url.to_string()),
+                        );
+                    }
+                }
                 Self::merge_unique_payload_items(
                     &mut payload,
                     &mut payload_fingerprints,
-                    next_payload,
+                    frame_payload,
                 );
-                if payload.len() == previous_len {
-                    empty_scroll_streak += 1;
-                    if empty_scroll_streak >= 2 {
-                        break;
-                    }
-                } else {
-                    empty_scroll_streak = 0;
-                }
             }
 
             if payload.is_empty() {
@@ -826,6 +979,10 @@ impl BetMParser {
             payload_items = stats.payload_items,
             parsed_events = stats.parsed_events,
             parsed_odds = stats.parsed_odds,
+            frame_urls_discovered = stats.frame_urls_discovered,
+            frame_probes_attempted = stats.frame_probes_attempted,
+            frame_probes_with_payload = stats.frame_probes_with_payload,
+            frame_payload_items = stats.frame_payload_items,
             unique_events = all_events.len(),
             unique_odds = all_odds.len(),
             "BetM: runtime probe summary"
@@ -979,6 +1136,47 @@ mod tests {
                 "missing official prematch route: {route}"
             );
         }
+    }
+
+    #[test]
+    fn only_trusts_the_official_betm_sports_frame_host() {
+        assert_eq!(
+            BetMParser::trusted_sports_frame_url(
+                "https://sport.bet-m.ru/ru/sport/live?parent=bet-m.ru#events"
+            ),
+            Some("https://sport.bet-m.ru/ru/sport/live?parent=bet-m.ru".to_string())
+        );
+        assert!(BetMParser::trusted_sports_frame_url("http://sport.bet-m.ru/live").is_none());
+        assert!(
+            BetMParser::trusted_sports_frame_url("https://sport.bet-m.ru.evil.example/live")
+                .is_none()
+        );
+        assert!(BetMParser::trusted_sports_frame_url("https://example.com/live").is_none());
+        assert!(
+            BetMParser::trusted_sports_frame_url(
+                "https://user:pass@sport.bet-m.ru/live"
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn frame_payload_uses_parent_route_for_sport_and_feed_mode() {
+        let item = serde_json::json!({
+            "home": "Локомотив Кубань",
+            "away": "УНИКС",
+            "sourceUrl": "https://sport.bet-m.ru/frame/",
+            "contextUrl": "https://bet-m.ru/ru/sport/sports/basketball",
+            "labelledOdds": []
+        });
+
+        let (events, odds) = BetMParser::parse_headless_payload(&[item], true);
+
+        assert_eq!(events.len(), 1);
+        assert!(odds.is_empty());
+        assert_eq!(events[0].sport, Sport::Basketball);
+        assert!(!events[0].is_live);
+        assert!(events[0].id.starts_with("betm-basketball-prematch-"));
     }
 
     #[test]
