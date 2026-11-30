@@ -3499,12 +3499,7 @@ impl MelbetParser {
                     extraction.embedded_route =
                         Self::select_embedded_route(probe, &bootstrap).unwrap_or_default();
                     if let Some((embedded_payload, embedded_bootstrap)) =
-                        Self::extract_embedded_payload(
-                            &helper,
-                            probe,
-                            &bootstrap,
-                            probe_deadline,
-                        )
+                        Self::extract_embedded_payload(&helper, probe, &bootstrap, probe_deadline)
                     {
                         extraction.embedded_payload_len = embedded_payload.len();
                         if embedded_payload.len() > payload.len() {
@@ -3522,13 +3517,12 @@ impl MelbetParser {
                 }
             }
             if payload.is_empty() && !bootstrap_is_empty {
-                let http_api_attempt =
-                    Self::extract_sportsbook_http_api_payload(
-                        &helper,
-                        probe,
-                        &bootstrap,
-                        probe_deadline,
-                    );
+                let http_api_attempt = Self::extract_sportsbook_http_api_payload(
+                    &helper,
+                    probe,
+                    &bootstrap,
+                    probe_deadline,
+                );
                 extraction.sportsbook_route = http_api_attempt.route.clone();
                 extraction.http_api_seed_count = http_api_attempt.seed_count;
                 extraction.http_api_payload_len = http_api_attempt.payload.len();
@@ -4835,7 +4829,9 @@ mod tests {
         assert_eq!(plan[1].route_hint, "desktop-line");
         assert_eq!(plan[1].route_family, "canonical-line");
         assert!(!plan[1].is_live);
-        assert!(plan.iter().all(|probe| probe.url == "https://www.melbet.ru/ru/sport"));
+        assert!(plan
+            .iter()
+            .all(|probe| probe.url == "https://www.melbet.ru/ru/sport"));
         assert!(PUBLIC_PREFLIGHT_URLS.contains(&"https://www.melbet.ru/ru/sport"));
     }
 
