@@ -282,8 +282,15 @@ impl PariParser {
                     cf.get("e").and_then(parse_u64_value),
                     cf.get("factors").and_then(|f| f.as_array()),
                 ) {
-                    if let Some((sport, league, team1, team2, start_time, source_sport_id, source_sport_root_id)) =
-                        event_map.get(&event_id)
+                    if let Some((
+                        sport,
+                        league,
+                        team1,
+                        team2,
+                        start_time,
+                        source_sport_id,
+                        source_sport_root_id,
+                    )) = event_map.get(&event_id)
                     {
                         // Create event if not seen
                         if !event_indices.contains_key(&event_id) {
