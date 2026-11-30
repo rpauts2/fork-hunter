@@ -364,10 +364,7 @@ impl TennisiParser {
         Ok(ids)
     }
 
-    fn merge_category_ids(
-        discovered: Vec<String>,
-        fallback: Option<&str>,
-    ) -> Vec<String> {
+    fn merge_category_ids(discovered: Vec<String>, fallback: Option<&str>) -> Vec<String> {
         let mut seen = HashSet::new();
         let mut ids = discovered
             .into_iter()
@@ -406,7 +403,9 @@ impl TennisiParser {
         };
         let category_ids = Self::merge_category_ids(discovered, probe.category_id);
         if category_ids.is_empty() {
-            return Err(format!("Tennisi category IDs unavailable for sport {}", probe.slug).into());
+            return Err(
+                format!("Tennisi category IDs unavailable for sport {}", probe.slug).into(),
+            );
         }
         info!(
             sport = probe.slug,
@@ -434,7 +433,9 @@ impl TennisiParser {
                     Some(horizon) => CATEGORY_INFO_URL_TEMPLATE
                         .replace("{category_id}", &category_id)
                         .replace("{horizon}", horizon),
-                    None => CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id),
+                    None => {
+                        CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id)
+                    }
                 };
                 let html = self.fetch_text(&url).await?;
                 let (events, odds) =
@@ -1547,7 +1548,11 @@ mod tests {
     #[test]
     fn discovered_category_ids_take_priority_and_keep_legacy_fallback() {
         let ids = TennisiParser::merge_category_ids(
-            vec![" 29010001 ".to_string(), "29010002".to_string(), "29010001".to_string()],
+            vec![
+                " 29010001 ".to_string(),
+                "29010002".to_string(),
+                "29010001".to_string(),
+            ],
             Some("137"),
         );
         assert_eq!(ids, vec!["29010001", "29010002", "137"]);
