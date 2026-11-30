@@ -223,7 +223,7 @@ impl PariParser {
             .unwrap_or_default();
 
         // Build event lookup: id -> (sport, league, team1, team2, start_time)
-        let mut event_map: HashMap<u64, (Sport, String, String, String, Option<i64>, u64)> =
+        let mut event_map: HashMap<u64, (Sport, String, String, String, Option<i64>, u64, u64)> =
             HashMap::new();
         for event_data in events_data {
             if !crate::marathon::event_place_matches_feed(event_data, is_live) {
@@ -244,7 +244,8 @@ impl PariParser {
                     .and_then(|value| value.as_str())
                     .unwrap_or_default()
                     .to_string();
-                let (sport, league) = Self::source_sport_and_league(sports, sport_id, &event_name);
+                let (sport, league, root_sport_id) =
+                    Self::source_sport_and_league(sports, sport_id, &event_name);
                 event_map.insert(
                     id,
                     (
@@ -254,6 +255,7 @@ impl PariParser {
                         team2.to_string(),
                         start_time,
                         sport_id,
+                        root_sport_id,
                     ),
                 );
             }
@@ -280,7 +282,7 @@ impl PariParser {
                     cf.get("e").and_then(parse_u64_value),
                     cf.get("factors").and_then(|f| f.as_array()),
                 ) {
-                    if let Some((sport, league, team1, team2, start_time, source_sport_id)) =
+                    if let Some((sport, league, team1, team2, start_time, source_sport_id, source_sport_root_id)) =
                         event_map.get(&event_id)
                     {
                         // Create event if not seen
@@ -304,10 +306,16 @@ impl PariParser {
                                     is_live,
                                     bookmaker_slug: "pari".to_string(),
                                     raw_url: None,
-                                    extra: HashMap::from([(
-                                        "source_sport_id".to_string(),
-                                        serde_json::Value::String(source_sport_id.to_string()),
-                                    )]),
+                                    extra: HashMap::from([
+                                        (
+                                            "source_sport_id".to_string(),
+                                            serde_json::Value::String(source_sport_id.to_string()),
+                                        ),
+                                        (
+                                            "source_sport_root_id".to_string(),
+                                            serde_json::Value::from(*source_sport_root_id),
+                                        ),
+                                    ]),
                                 },
                                 Vec::new(),
                             ));
@@ -332,7 +340,7 @@ impl PariParser {
                                         .map(|p| p / 100.0);
 
                                     if let Some(catalog) = factor_catalog {
-                                        let source_sport_id = source_sport_id.to_string();
+                                        let source_sport_id = source_sport_root_id.to_string();
                                         if catalog.contains_factor_id(fid) {
                                             if let Some(definition) = catalog
                                                 .get_factor_for_sport(fid, Some(&source_sport_id))
@@ -466,7 +474,7 @@ impl PariParser {
         sports: &[serde_json::Value],
         sport_id: u64,
         event_name: &str,
-    ) -> (Sport, String) {
+    ) -> (Sport, String, u64) {
         let by_id = sports
             .iter()
             .filter_map(|item| Some((parse_u64_value(item.get("id")?)?, item)))
@@ -476,6 +484,7 @@ impl PariParser {
         let mut visited = std::collections::HashSet::new();
         let mut league = String::new();
         let mut resolved_sport = None;
+        let mut resolved_sport_id = sport_id;
 
         for _ in 0..8 {
             let Some(item) = current else { break };
@@ -499,6 +508,7 @@ impl PariParser {
             }
             if kind == "sport" {
                 resolved_sport = Some(Sport::from_str(name));
+                resolved_sport_id = id;
                 break;
             }
 
@@ -516,7 +526,7 @@ impl PariParser {
             league = event_league;
         }
 
-        (sport, league)
+        (sport, league, resolved_sport_id)
     }
 
     fn sport_id_to_sport(id: u64, event_name: &str) -> Sport {
