@@ -1580,7 +1580,7 @@ mod tests {
         let remaining = super::CATEGORY_HORIZONS
             .iter()
             .copied()
-            .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
+            .filter(|horizon| !super::PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
             .collect::<Vec<_>>();
         assert!(!remaining.contains(&None));
         assert!(!remaining.contains(&Some("today")));
