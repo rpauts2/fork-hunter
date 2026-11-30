@@ -1356,7 +1356,10 @@ mod parser_identity_tests {
                     "name": ""
                 }
             ],
-            "customFactors": []
+            "customFactors": [
+                {"e": 70279601, "factors": [{"f": 921, "v": 2.10}]},
+                {"e": 70282490, "factors": [{"f": 921, "v": 2.20}]}
+            ]
         });
 
         let parsed = parse_api_response(&payload, true, "marathon", &factors)
@@ -2289,10 +2292,9 @@ mod parser_identity_tests {
 
         let parsed = parse_api_response(&payload, false, "marathon", &factors)
             .expect("valid direct-source fixture");
-        assert_eq!(parsed.len(), 1);
         assert!(
-            parsed[0].1.is_empty(),
-            "a catalog-known but unclassifiable ID must not be reinterpreted as 1X2 Home"
+            parsed.is_empty(),
+            "an event whose only factor is safely quarantined is not scanner-actionable"
         );
     }
 
