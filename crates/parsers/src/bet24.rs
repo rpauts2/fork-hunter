@@ -213,9 +213,34 @@ impl _24betParser {
             .into());
         }
 
-        // Build event lookup: id -> (team1, team2, name, sport)
-        let mut event_map: HashMap<u64, (String, String, String, Option<i64>, Option<u64>)> =
-            HashMap::new();
+        let sports_by_id: HashMap<u64, &serde_json::Value> = json
+            .get("sports")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|node| {
+                node.get("id")
+                    .and_then(parse_u64_value)
+                    .map(|id| (id, node))
+            })
+            .collect();
+        let tournament_infos_by_id: HashMap<u64, &serde_json::Value> = json
+            .get("tournamentInfos")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|info| {
+                info.get("id")
+                    .and_then(parse_u64_value)
+                    .map(|id| (id, info))
+            })
+            .collect();
+
+        // Build event lookup with both raw and root sport IDs.
+        let mut event_map: HashMap<
+            u64,
+            (String, String, String, Option<i64>, Option<u64>, Option<u64>),
+        > = HashMap::new();
         for event_data in events_data {
             if !crate::marathon::event_place_matches_feed(event_data, is_live) {
                 continue;
@@ -232,6 +257,14 @@ impl _24betParser {
                     .to_string();
                 let start_time = event_data.get("startTime").and_then(parse_i64_value);
                 let source_sport_id = event_data.get("sportId").and_then(parse_u64_value);
+                let source_sport_root_id = source_sport_id.and_then(|sport_id| {
+                    crate::marathon::resolve_source_taxonomy(
+                        Some(sport_id),
+                        &sports_by_id,
+                        &tournament_infos_by_id,
+                    )
+                    .2
+                });
                 event_map.insert(
                     id,
                     (
@@ -240,6 +273,7 @@ impl _24betParser {
                         name,
                         start_time,
                         source_sport_id,
+                        source_sport_root_id,
                     ),
                 );
             }
@@ -255,7 +289,7 @@ impl _24betParser {
                     cf.get("e").and_then(parse_u64_value),
                     cf.get("factors").and_then(|f| f.as_array()),
                 ) {
-                    if let Some((team1, team2, league_name, start_time, source_sport_id)) =
+                    if let Some((team1, team2, league_name, start_time, source_sport_id, source_sport_root_id)) =
                         event_map.get(&event_id)
                     {
                         if !event_indices.contains_key(&event_id) {
@@ -278,14 +312,22 @@ impl _24betParser {
                                     is_live,
                                     bookmaker_slug: "_24bet".to_string(),
                                     raw_url: None,
-                                    extra: source_sport_id
-                                        .map(|id| {
-                                            HashMap::from([(
+                                    extra: {
+                                        let mut extra = HashMap::new();
+                                        if let Some(id) = source_sport_id {
+                                            extra.insert(
                                                 "source_sport_id".to_string(),
                                                 serde_json::Value::String(id.to_string()),
-                                            )])
-                                        })
-                                        .unwrap_or_default(),
+                                            );
+                                        }
+                                        if let Some(id) = source_sport_root_id {
+                                            extra.insert(
+                                                "source_sport_root_id".to_string(),
+                                                serde_json::Value::from(*id),
+                                            );
+                                        }
+                                        extra
+                                    },
                                 },
                                 Vec::new(),
                             ));
@@ -309,12 +351,13 @@ impl _24betParser {
                                         .map(|p| p / 100.0);
 
                                     if let Some(catalog) = factor_catalog {
-                                        let source_sport_id =
-                                            source_sport_id.map(|id| id.to_string());
+                                        let factor_sport_id = source_sport_root_id
+                                            .or(*source_sport_id)
+                                            .map(|id| id.to_string());
                                         if catalog.contains_factor_id(fid) {
                                             if let Some(definition) = catalog.get_factor_for_sport(
                                                 fid,
-                                                source_sport_id.as_deref(),
+                                                factor_sport_id.as_deref(),
                                             ) {
                                                 let market_type =
                                                     definition.market_type.to_lowercase();
