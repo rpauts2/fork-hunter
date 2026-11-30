@@ -4778,7 +4778,10 @@ mod tests {
             "bodyTextSample": "Live sports events"
         }));
 
-        assert!(MelbetParser::route_matches_probe(&HEADLESS_PROBES[0], &snapshot));
+        assert!(MelbetParser::route_matches_probe(
+            &HEADLESS_PROBES[0],
+            &snapshot
+        ));
     }
 
     #[test]
