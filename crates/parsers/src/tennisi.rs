@@ -369,7 +369,8 @@ impl TennisiParser {
         let mut seen = HashSet::new();
         let mut ids = discovered
             .into_iter()
-            .filter(|id| !id.trim().is_empty() && seen.insert(id.trim().to_string()))
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty() && seen.insert(id.clone()))
             .collect::<Vec<_>>();
         if let Some(fallback) = fallback {
             let fallback = fallback.trim();
@@ -1506,7 +1507,7 @@ mod tests {
             vec![" 29010001 ".to_string(), "29010002".to_string(), "29010001".to_string()],
             Some("137"),
         );
-        assert_eq!(ids, vec![" 29010001 ", "29010002", "137"]);
+        assert_eq!(ids, vec!["29010001", "29010002", "137"]);
     }
 
     #[test]
