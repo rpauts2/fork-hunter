@@ -17,7 +17,7 @@ use tracing::{debug, info, warn};
 /// Olimp API parser v4 with bounded retries and a circuit breaker.
 /// Access-control responses are surfaced without proxy rotation or retries.
 ///
-/// API: olimp.bet/api/v4/{sport_id}/live|line/sports-with-competitions-with-events
+/// API: olimp.bet/api/v4/{language_id}/live|line/sports-with-competitions-with-events
 pub struct OlimpParser {
     client: Arc<Client>,
     base_api_url: String,
@@ -291,7 +291,7 @@ impl OlimpParser {
                             warn!(
                                 error = %e,
                                 section = section,
-                                sport_id = sport_id,
+                                language_id = language_id,
                                 "Olimp: access/rate restriction; stopping retries"
                             );
                             break;
@@ -306,7 +306,7 @@ impl OlimpParser {
                             warn!(
                                 error = %e,
                                 section = section,
-                                sport_id = sport_id,
+                                language_id = language_id,
                                 attempt = attempt + 1,
                                 backoff_ms = backoff_ms,
                                 "Olimp: fetch failed, retrying in {}ms",
@@ -317,8 +317,8 @@ impl OlimpParser {
                             warn!(
                                 error = %e,
                                 section = section,
-                                sport_id = sport_id,
-                                "Olimp: fetch failed after retries for sport_id"
+                                language_id = language_id,
+                                "Olimp: fetch failed after retries for language_id"
                             );
                         }
                     }
