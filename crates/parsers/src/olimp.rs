@@ -385,8 +385,18 @@ impl OlimpParser {
         debug!(response_length = text.len(), "Olimp: received data");
 
         let json: serde_json::Value = serde_json::from_str(text).map_err(|e| {
-            debug!(error = %e, "Olimp: JSON parse failed");
-            format!("JSON parse error: {}", e)
+            let body_prefix = text
+                .chars()
+                .take(180)
+                .collect::<String>()
+                .replace('\n', " ");
+            debug!(
+                error = %e,
+                response_length = text.len(),
+                body_prefix = %body_prefix,
+                "Olimp: JSON parse failed"
+            );
+            format!("JSON parse error: {}; body_prefix={:?}", e, body_prefix)
         })?;
 
         Self::parse_api_response_all_sports(&json, is_live)

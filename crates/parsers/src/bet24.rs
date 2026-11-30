@@ -372,8 +372,18 @@ impl _24betParser {
             }
         }
 
-        let events = all_odds.iter().map(|(event, _)| event.clone()).collect();
-        let odds = all_odds.into_iter().flat_map(|(_, odds)| odds).collect();
+        let actionable = all_odds
+            .into_iter()
+            .filter(|(_, event_odds)| !event_odds.is_empty())
+            .collect::<Vec<_>>();
+        let events = actionable
+            .iter()
+            .map(|(event, _)| event.clone())
+            .collect();
+        let odds = actionable
+            .into_iter()
+            .flat_map(|(_, event_odds)| event_odds)
+            .collect();
         let (odds, collapsed_duplicates) = crate::marathon::deduplicate_same_market_quotes(odds);
         if collapsed_duplicates > 0 {
             warn!(
@@ -614,8 +624,10 @@ mod parser_fixture_tests {
             _24betParser::parse_api_response_with_catalog(&payload, false, Some(&catalog))
                 .expect("ambiguous factor should not fail the event feed");
 
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].id, "_24bet-pre-12345");
+        assert!(
+            events.is_empty(),
+            "events with no safely classified prices must not be published"
+        );
         assert!(
             odds.is_empty(),
             "a catalog-known but sport-ambiguous factor must not use numeric fallback"

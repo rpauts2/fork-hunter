@@ -393,8 +393,18 @@ impl PariParser {
             }
         }
 
-        let events = all_odds.iter().map(|(event, _)| event.clone()).collect();
-        let odds = all_odds.into_iter().flat_map(|(_, odds)| odds).collect();
+        let actionable = all_odds
+            .into_iter()
+            .filter(|(_, event_odds)| !event_odds.is_empty())
+            .collect::<Vec<_>>();
+        let events = actionable
+            .iter()
+            .map(|(event, _)| event.clone())
+            .collect();
+        let odds = actionable
+            .into_iter()
+            .flat_map(|(_, event_odds)| event_odds)
+            .collect();
         let (odds, collapsed_duplicates) = crate::marathon::deduplicate_same_market_quotes(odds);
         if collapsed_duplicates > 0 {
             warn!(
@@ -670,8 +680,10 @@ mod parser_fixture_tests {
             PariParser::parse_api_response_with_catalog(&payload, false, Some(&catalog))
                 .expect("ambiguous factor should not fail the event feed");
 
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].id, "pari-pre-12345");
+        assert!(
+            events.is_empty(),
+            "events with no safely classified prices must not be published"
+        );
         assert!(
             odds.is_empty(),
             "a catalog-known but sport-ambiguous factor must not use numeric fallback"
@@ -818,17 +830,15 @@ mod parser_fixture_tests {
                 "name": "",
                 "place": "live"
             }],
-            "customFactors": [{"e": 70230668, "factors": []}]
+            "customFactors": [{"e": 70230668, "factors": [{"f": 921, "v": 2.10}]}]
         });
 
         let (events, odds) = PariParser::parse_api_response(&payload, true).expect("parse");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].sport, Sport::Cricket);
         assert_eq!(events[0].league, "One-Day. Зимбабве. Чемпионат Про50");
-        assert!(
-            odds.is_empty(),
-            "an empty source factor list must not fabricate odds"
-        );
+        assert_eq!(odds.len(), 1);
+        assert_eq!(odds[0].odds, 2.10);
     }
 
     #[test]

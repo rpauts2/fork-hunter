@@ -686,7 +686,11 @@ pub fn parse_api_response(
                 "Collapsed duplicate source quotes for identical market/selection/line keys; retained the best price"
             );
         }
-        results.push((event, odds));
+        // The scanner only consumes events with at least one safely classified, valid price.
+        // Do not dilute actionable-feed coverage with scoreboards that have no usable odds.
+        if !odds.is_empty() {
+            results.push((event, odds));
+        }
     }
 
     Ok(results)
@@ -1921,6 +1925,34 @@ mod parser_identity_tests {
         assert_eq!(events.len(), 1);
         assert_eq!(odds.len(), 1);
         assert_eq!(odds[0].event_id, events[0].id);
+    }
+
+    #[test]
+    fn shared_platform_omits_events_without_any_actionable_prices() {
+        use super::parse_api_response;
+        use crate::factors_catalog::FactorsCatalog;
+        use std::sync::Arc;
+
+        let client = Arc::new(reqwest::Client::builder().build().expect("client"));
+        let factors = FactorsCatalog::new(client, "https://line51.tf39be-resources.com", 3000);
+        let payload = serde_json::json!({
+            "events": [{
+                "id": 12345,
+                "team1": "Home FC",
+                "team2": "Away FC",
+                "place": "line",
+                "sportId": 1,
+                "name": "Football: Test League"
+            }],
+            "customFactors": [{"e": 12345, "factors": []}]
+        });
+
+        let parsed = parse_api_response(&payload, false, "marathon", &factors)
+            .expect("valid event catalogue");
+        assert!(
+            parsed.is_empty(),
+            "events without any safely classified, valid prices are not scanner-actionable"
+        );
     }
 
     #[test]

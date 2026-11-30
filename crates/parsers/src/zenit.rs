@@ -82,6 +82,7 @@ impl ZenitParser {
     const PAGE_STEP: usize = 3000;
     const PAGE_LENGTH: &str = "3000";
     const GAME_BATCH_SIZE: usize = 200;
+    const MAX_CONCURRENT_SPORT_FETCHES: usize = 3;
 
     pub fn new(client: Arc<Client>) -> Self {
         Self { client }
@@ -2441,26 +2442,41 @@ impl BookmakerParser for ZenitParser {
         let mut all_odds = Vec::new();
         let mut errors = Vec::new();
 
-        for sport in sport_ids {
-            match self
+        // The bookmaker exposes prematch data per sport. Fetch a small bounded
+        // number of independent sport catalogues concurrently, while keeping
+        // each sport's own pagination and missing-game expansion sequential.
+        // Live is independent and can be fetched during the prematch sweep.
+        use futures::StreamExt;
+        let prematch_fetches = futures::stream::iter(sport_ids.into_iter().map(|sport| async move {
+            let result = self
                 .fetch_sport("https://zenit.win/ajax/line/printer/react", sport.id, false)
-                .await
-            {
+                .await;
+            (sport.id, sport.count, result)
+        }))
+        .buffer_unordered(Self::MAX_CONCURRENT_SPORT_FETCHES)
+        .collect::<Vec<_>>();
+        let (mut prematch_results, live_result) =
+            tokio::join!(prematch_fetches, self.fetch_live());
+
+        // Restore deterministic merge order after bounded concurrent fetching.
+        prematch_results.sort_by_key(|(sport_id, _, _)| *sport_id);
+        for (sport_id, advertised_event_count, result) in prematch_results {
+            match result {
                 Ok((events, odds)) => {
                     debug!(
-                        sport_id = sport.id,
-                        advertised_event_count = sport.count,
+                        sport_id,
+                        advertised_event_count,
                         parsed_event_count = events.len(),
                         "Zenit sport catalogue completeness"
                     );
                     all_events.extend(events);
                     all_odds.extend(odds);
                 }
-                Err(error) => errors.push(format!("prematch sport {}: {error}", sport.id)),
+                Err(error) => errors.push(format!("prematch sport {sport_id}: {error}")),
             }
         }
 
-        match self.fetch_live().await {
+        match live_result {
             Ok((events, odds)) => {
                 all_events.extend(events);
                 all_odds.extend(odds);
