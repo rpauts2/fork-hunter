@@ -1,6 +1,6 @@
 # Nightly Runtime KPI
 
-Runtime diagnostics have a single entrypoint for strict KPI checks and machine-readable artifacts. The scheduled 17-partner audit runs daily at 11:00 UTC (14:00 Moscow), when the prior synchronized daytime sample showed materially higher line volume than late-night snapshots.
+Runtime diagnostics have a single entrypoint for strict KPI checks and machine-readable artifacts. The workflow is configured for a daily 11:00 UTC (14:00 Moscow) peak-hour audit, when the prior synchronized daytime sample showed materially higher line volume than late-night snapshots. **The repository default branch is `main`; this work is currently on `work/core-engine-refactor`. GitHub runs scheduled workflows only from the default branch, so the cron will activate after this branch is merged into `main`** (see https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
 ## Command
 
@@ -31,7 +31,7 @@ The repository workflow `.github/workflows/runtime-parser-audit.yml` probes all 
 
 ## Latest archived runtime snapshot
 
-The 2026-11-30 20:34 UTC night snapshot is archived at `docs/parsers/runtime_audit_2026-11-30_2034_17.json`. It returned actionable lines from 11/17 partners, passed structural checks for all 11, and met both volume KPIs for 2/17. The scheduled 11:00 UTC audit is the strict peak-hour acceptance window; the night snapshot is retained as a diagnostic baseline, not a release pass.
+The 2026-11-30 20:34 UTC night snapshot is archived at `docs/parsers/runtime_audit_2026-11-30_2034_17.json`. It returned actionable lines from 11/17 partners, passed structural checks for all 11, and met both volume KPIs for 2/17. The configured 11:00 UTC audit is intended as the strict peak-hour acceptance window once the workflow is on `main`; the night snapshot is retained as a diagnostic baseline, not a release pass.
 
 ## Targeted usage
 
