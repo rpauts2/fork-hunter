@@ -1520,7 +1520,7 @@ mod tests {
     fn category_id_discovery_is_bounded_per_sport() {
         let discovered = (0..10).map(|id| id.to_string()).collect::<Vec<_>>();
         let ids = TennisiParser::merge_category_ids(discovered, Some("fallback"));
-        assert_eq!(ids.len(), MAX_CATEGORY_IDS_PER_PROBE);
+        assert_eq!(ids.len(), super::MAX_CATEGORY_IDS_PER_PROBE);
         assert_eq!(ids[0], "0");
     }
 
