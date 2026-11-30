@@ -772,14 +772,14 @@ mod tests {
     }
 
     #[test]
-    fn uses_the_matching_first_party_page_as_api_referer() {
+    fn uses_the_bookmaker_root_as_api_referer_for_both_sections() {
         assert_eq!(
             OlimpParser::referer_for_section("live"),
-            "https://www.olimp.bet/live"
+            "https://www.olimp.bet/"
         );
         assert_eq!(
             OlimpParser::referer_for_section("line/top"),
-            "https://www.olimp.bet/line"
+            "https://www.olimp.bet/"
         );
     }
 
