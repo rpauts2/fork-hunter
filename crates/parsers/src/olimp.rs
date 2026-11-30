@@ -99,7 +99,7 @@ impl OlimpParser {
 
     fn section_url(&self, language_id: u32, section: &str) -> String {
         format!(
-            "{}/{}/{}/sports-with-competitions-with-events",
+            "{}/{}/{}/sports-with-competitions-with-events?vids%5B%5D=",
             self.base_api_url, language_id, section
         )
     }
@@ -771,7 +771,7 @@ mod tests {
 
         assert_eq!(
             parser.section_url(0, "live"),
-            "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events"
+            "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events?vids%5B%5D="
         );
     }
 
