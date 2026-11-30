@@ -2923,8 +2923,14 @@ with sync_playwright() as p:
 
         let raw_id = item
             .get("id")
-            .and_then(|value| value.as_u64())
-            .map(|value| value.to_string())
+            .and_then(|value| match value {
+                serde_json::Value::Number(number) => Some(number.to_string()),
+                serde_json::Value::String(text) => {
+                    let trimmed = text.trim();
+                    (!trimmed.is_empty()).then(|| trimmed.to_string())
+                }
+                _ => None,
+            })
             .unwrap_or_else(|| {
                 format!(
                     "{}-{}",
@@ -3442,6 +3448,44 @@ mod tests {
         let source = r#"   {"events":[{"id":1}],"ok":true};window.next=1;"#;
         let json = WinlineParser::extract_balanced_json(source).expect("balanced json");
         assert_eq!(json, r#"{"events":[{"id":1}],"ok":true}"#);
+    }
+
+    #[test]
+    fn parses_string_and_numeric_ids_in_legacy_event_payloads() {
+        let string_id = serde_json::json!({
+            "id": "  12345  ",
+            "home": "Спартак Москва",
+            "away": "Зенит",
+            "k1": "2.10"
+        });
+        let numeric_id = serde_json::json!({
+            "id": 12346,
+            "home": "Динамо Москва",
+            "away": "Локомотив",
+            "k1": "1.95"
+        });
+
+        let (string_event, string_odds) = WinlineParser::parse_item_as_event(
+            &string_id,
+            Sport::Football,
+            false,
+            "/stavki/sport/futbol",
+        )
+        .expect("string-ID event");
+        let (numeric_event, numeric_odds) = WinlineParser::parse_item_as_event(
+            &numeric_id,
+            Sport::Football,
+            false,
+            "/stavki/sport/futbol",
+        )
+        .expect("numeric-ID event");
+
+        assert_eq!(string_event.id, "winline-12345");
+        assert_eq!(numeric_event.id, "winline-12346");
+        assert_eq!(string_odds.len(), 1);
+        assert_eq!(numeric_odds.len(), 1);
+        assert_eq!(string_odds[0].event_id, string_event.id);
+        assert_eq!(numeric_odds[0].event_id, numeric_event.id);
     }
 
     #[test]
