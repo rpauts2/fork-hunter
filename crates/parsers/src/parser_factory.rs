@@ -43,10 +43,29 @@ pub const RUSSIAN_BOOKMAKER_TARGET_SLUGS: &[&str] = &[
     "abet",
 ];
 
-/// Russian bookmaker operators currently listed as 1Cupis partners (17 of 20 FNS-listed sites).
-/// Tennisi is included after its return announcement and current partner listing, but its
-/// parser remains disabled until its first-party event and odds endpoints pass runtime checks.
+/// Active Russian bookmaker targets currently covered by the synchronized runtime diagnostics (16).
+/// Tennisi is not part of this set until its post-relaunch direct event/odds feed is verified.
 pub const ACTIVE_RUSSIAN_BOOKMAKER_SLUGS: &[&str] = &[
+    "sportbet",
+    "marathon",
+    "baltbet",
+    "betboom",
+    "olimp",
+    "zenit",
+    "leon",
+    "ligastavok",
+    "winline",
+    "betcity",
+    "melbet",
+    "bettery",
+    "fonbet",
+    "pari",
+    "betm",
+    "bet24",
+];
+
+/// Current 1Cupis sportsbook partner list, which now includes Tennisi (17 of 20 FNS-listed sites).
+pub const CURRENT_1CUPIS_PARTNER_SLUGS: &[&str] = &[
     "sportbet",
     "marathon",
     "baltbet",
@@ -669,22 +688,22 @@ mod tests {
     }
 
     #[test]
-    fn active_and_inactive_operator_sets_partition_the_fns_inventory() {
-        let active = super::ACTIVE_RUSSIAN_BOOKMAKER_SLUGS;
+    fn current_partner_and_inactive_operator_sets_partition_the_fns_inventory() {
+        let partners = super::CURRENT_1CUPIS_PARTNER_SLUGS;
         let inactive = super::INACTIVE_RUSSIAN_BOOKMAKER_SLUGS;
-        for slug in active.iter().chain(inactive.iter()) {
+        for slug in partners.iter().chain(inactive.iter()) {
             assert!(
                 super::RUSSIAN_BOOKMAKER_TARGET_SLUGS.contains(slug),
                 "operator {slug} must be in the FNS inventory"
             );
         }
-        for slug in active {
+        for slug in partners {
             assert!(
                 !inactive.contains(slug),
-                "operator {slug} cannot be both active and inactive"
+                "operator {slug} cannot be both a partner and inactive"
             );
         }
-        let mut partition = active
+        let mut partition = partners
             .iter()
             .chain(inactive.iter())
             .copied()
@@ -692,8 +711,16 @@ mod tests {
         partition.sort_unstable();
         partition.dedup();
         assert_eq!(partition.len(), 20);
-        assert_eq!(active.len(), 17);
+        assert_eq!(partners.len(), 17);
         assert_eq!(inactive.len(), 3);
+    }
+
+    #[test]
+    fn tennisi_is_a_current_partner_but_not_a_runtime_scan_target() {
+        assert!(super::CURRENT_1CUPIS_PARTNER_SLUGS.contains(&"tennisi"));
+        assert!(super::IMPLEMENTED_RU_BOOKMAKER_SLUGS.contains(&"tennisi"));
+        assert!(!super::ACTIVE_RUSSIAN_BOOKMAKER_SLUGS.contains(&"tennisi"));
+        assert!(!super::INACTIVE_RUSSIAN_BOOKMAKER_SLUGS.contains(&"tennisi"));
     }
 
     #[test]
@@ -799,7 +826,7 @@ mod tests {
         assert_eq!(
             coverage.notes.as_deref(),
             Some(
-                "Operator suspended acceptance of bets from 2026-09-01; public reporting says the site/app were left for withdrawals only through 2026-09-30. Keep disabled until the operator officially resumes interactive betting and the direct bookmaker line can be verified."
+                "Tennisi announced its return on 2026-11-29 and is again listed on the current 1Cupis partners and rates pages. The first-party CGI line endpoints have not yet been verified after the platform relaunch; keep parser and scan execution disabled until real event and odds payloads pass runtime validation."
             )
         );
     }
