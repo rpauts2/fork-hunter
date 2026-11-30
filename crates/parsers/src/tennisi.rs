@@ -224,11 +224,6 @@ const PREMATCH_PROBES: &[PrematchProbe] = &[
         category_id: None,
     },
     PrematchProbe {
-        slug: "mma",
-        sport: Sport::Other,
-        category_id: None,
-    },
-    PrematchProbe {
         slug: "snooker",
         sport: Sport::Snooker,
         category_id: None,
@@ -1460,6 +1455,18 @@ mod tests {
                 && odd.line == Some(3.5)
                 && (odd.odds - 1.70).abs() < f64::EPSILON
         }));
+    }
+
+    #[test]
+    fn prematch_probe_slugs_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for probe in PREMATCH_PROBES {
+            assert!(
+                seen.insert(probe.slug),
+                "duplicate Tennisi prematch probe: {}",
+                probe.slug
+            );
+        }
     }
 
     #[test]
