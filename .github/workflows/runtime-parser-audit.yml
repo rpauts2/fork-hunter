@@ -6,6 +6,10 @@ on:
       - work/core-engine-refactor
     paths:
       - ".github/workflows/runtime-parser-audit.yml"
+      - "crates/parsers/**"
+      - "crates/shared/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
   workflow_dispatch:
 
 permissions:
@@ -32,9 +36,10 @@ jobs:
 
       - name: Run direct runtime diagnostics
         id: diagnostics
+        continue-on-error: true
         run: |
           mkdir -p artifacts/nightly/runtime
-          cargo run -p parsers --bin runtime_parser_diagnostics -- \
+          cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit \
             --json-out artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json \
             sportbet marathon baltbet betboom betcity betm bettery fonbet leon ligastavok \
             melbet olimp pari winline zenit bet24 tennisi
@@ -47,3 +52,25 @@ jobs:
           path: artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Enforce bookmaker KPI
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          report = pathlib.Path("artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json")
+          if not report.exists():
+              print("Runtime audit did not produce its JSON report.")
+              sys.exit(1)
+
+          data = json.loads(report.read_text(encoding="utf-8"))
+          summary = data.get("summary", {})
+          passed = int(summary.get("passed_reports", 0))
+          total = int(summary.get("total_reports", 0))
+          print(f"Runtime KPI: {passed}/{total} bookmaker feeds passed.")
+          if total == 0 or passed != total:
+              sys.exit(1)
+          PY
