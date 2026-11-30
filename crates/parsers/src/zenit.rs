@@ -2163,8 +2163,7 @@ mod tests {
         });
         let game_obj = game.as_object().expect("game object");
         let league_names = HashMap::from([("101".to_string(), "Premier League".to_string())]);
-        let tournament_names =
-            HashMap::from([("303".to_string(), "Top Division".to_string())]);
+        let tournament_names = HashMap::from([("303".to_string(), "Top Division".to_string())]);
         let region_names = HashMap::from([("202".to_string(), "England".to_string())]);
         let info_names = HashMap::from([("404".to_string(), "Regular Season".to_string())]);
 
