@@ -351,7 +351,7 @@ impl _24betParser {
                                         .map(|p| p / 100.0);
 
                                     if let Some(catalog) = factor_catalog {
-                                        let factor_sport_id = source_sport_root_id
+                                        let factor_sport_id = (*source_sport_root_id)
                                             .or(*source_sport_id)
                                             .map(|id| id.to_string());
                                         if catalog.contains_factor_id(fid) {
