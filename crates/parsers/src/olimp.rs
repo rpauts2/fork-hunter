@@ -44,7 +44,7 @@ const BACKOFF_MULTIPLIER: f64 = 2.0;
 // Sport ID 0 is the bookmaker's all-sports catalogue. The currently exposed
 // sport-specific IDs return empty payloads on this endpoint; sweeping them
 // adds latency without increasing coverage.
-const PREMATCH_SPORT_ID_SWEEP: &[u32] = &[0];
+const PREMATCH_LANGUAGE_ID_SWEEP: &[u32] = &[0];
 const REQUEST_TIMEOUT_SECS: u64 = 12;
 const LIVE_SECTION_BUDGET_SECS: u64 = 24;
 // One all-sports catalogue request is authoritative; keep room for retries
@@ -97,10 +97,10 @@ impl OlimpParser {
         }
     }
 
-    fn section_url(&self, sport_id: u32, section: &str) -> String {
+    fn section_url(&self, language_id: u32, section: &str) -> String {
         format!(
-            "{}/{}/{}/sports-with-competitions-with-events?vids%5B%5D=",
-            self.base_api_url, sport_id, section
+            "{}/{}/{}/sports-with-competitions-with-events",
+            self.base_api_url, language_id, section
         )
     }
 
@@ -241,13 +241,13 @@ impl OlimpParser {
         } else {
             PREMATCH_SECTION_BUDGET_SECS
         });
-        let sport_ids: Vec<u32> = if is_live {
+        let language_ids: Vec<u32> = if is_live {
             vec![0]
         } else {
-            PREMATCH_SPORT_ID_SWEEP.to_vec()
+            PREMATCH_LANGUAGE_ID_SWEEP.to_vec()
         };
 
-        for sport_id in sport_ids {
+        for language_id in language_ids {
             if section_started.elapsed() >= section_budget {
                 warn!(
                     section = section,
@@ -260,7 +260,7 @@ impl OlimpParser {
             }
 
             for attempt in 0..MAX_RETRIES {
-                match self.fetch_section_direct(sport_id, section, is_live).await {
+                match self.fetch_section_direct(language_id, section, is_live).await {
                     Ok((events, odds)) => {
                         self.circuit_breaker.record_success();
                         for event in events {
@@ -342,11 +342,11 @@ impl OlimpParser {
     /// network identities when the bookmaker refuses access.
     async fn fetch_section_direct(
         &self,
-        sport_id: u32,
+        language_id: u32,
         section: &str,
         is_live: bool,
     ) -> Result<(Vec<Event>, Vec<Odd>), Box<dyn std::error::Error + Send + Sync>> {
-        let url = self.section_url(sport_id, section);
+        let url = self.section_url(language_id, section);
         debug!(url = url, "Olimp: fetching section");
         let text = self.execute_request(&url, section).await?;
         self.parse_response(&text, is_live)
@@ -752,13 +752,13 @@ fn extract_status_code(error: &dyn std::error::Error) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_status_code, OlimpParser, PREMATCH_SPORT_ID_SWEEP};
+    use super::{extract_status_code, OlimpParser, PREMATCH_LANGUAGE_ID_SWEEP};
     use shared::{DiagnosticSeverity, OddsType, ParserReadinessStage, Sport};
     use std::sync::Arc;
 
     #[test]
     fn prematch_sweep_uses_only_the_confirmed_all_sports_endpoint() {
-        assert_eq!(PREMATCH_SPORT_ID_SWEEP, &[0]);
+        assert_eq!(PREMATCH_LANGUAGE_ID_SWEEP, &[0]);
     }
 
     #[test]
@@ -768,7 +768,7 @@ mod tests {
 
         assert_eq!(
             parser.section_url(0, "live"),
-            "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events?vids%5B%5D="
+            "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events"
         );
     }
 
