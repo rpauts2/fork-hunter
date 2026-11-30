@@ -58,7 +58,7 @@ Detailed first-party access findings are recorded in [RUSSIAN_BK_FEED_ACCESS_RES
 | Tennisi | 0 / 150 | 0 / 3,000 | No feed | No events received after announced return |
 
 - **Zenit is now reachable again:** bounded parallel sport fetching and a capped raw Ross diagnostic pass returned 155 live and 2,928 prematch events with 22,236 odds in this sample. Its extra Ross payload remains raw and is sampled for at most 200 games per sport; it is not yet normalized into additional actionable markets.
-- The BetCity `id_sp=0` first-party catalogue probe did not bring the feed to its 3,000-event target. It remains a diagnostic candidate, not evidence of full-market coverage.
+- The BetCity `id_sp=0` first-party catalogue probe returned the same 2,824 events and 21,880 odds as `id_sp=1`; it was removed as a redundant request. The current source response remains below the prematch volume target.
 - Olimp's current response body is the bookmaker's HTML application shell rather than the expected JSON. The old `/api/v4/0/{live,line/top}` route is not currently usable from this runner; no alternate API version has been guessed.
 - `bookmaker_quote_freshness_verified=false` remains in force. The parser timestamps are ingestion times, not bookmaker-side quote-update timestamps.
 
