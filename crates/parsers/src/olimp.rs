@@ -357,7 +357,10 @@ impl OlimpParser {
                 // canonical endpoint fails to return a parseable JSON payload.
                 let fallback_section = "line/popular";
                 let fallback_url = self.section_url(language_id, fallback_section);
-                debug!(url = fallback_url, "Olimp: trying first-party prematch fallback");
+                debug!(
+                    url = fallback_url,
+                    "Olimp: trying first-party prematch fallback"
+                );
                 let fallback_text = self
                     .execute_request(&fallback_url, fallback_section)
                     .await?;
