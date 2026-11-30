@@ -376,10 +376,7 @@ impl _24betParser {
             .into_iter()
             .filter(|(_, event_odds)| !event_odds.is_empty())
             .collect::<Vec<_>>();
-        let events = actionable
-            .iter()
-            .map(|(event, _)| event.clone())
-            .collect();
+        let events = actionable.iter().map(|(event, _)| event.clone()).collect();
         let odds = actionable
             .into_iter()
             .flat_map(|(_, event_odds)| event_odds)
