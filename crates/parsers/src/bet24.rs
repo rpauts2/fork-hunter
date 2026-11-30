@@ -698,7 +698,10 @@ mod parser_fixture_tests {
                 == Some(29086)
         }));
         assert!(events.iter().any(|event| {
-            event.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64)
+            event
+                .extra
+                .get("source_sport_root_id")
+                .and_then(serde_json::Value::as_u64)
                 == Some(11634)
         }));
     }
