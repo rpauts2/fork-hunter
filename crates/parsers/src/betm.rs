@@ -859,6 +859,9 @@ impl BetMParser {
             // on the bookmaker-owned sport.bet-m.ru host. Only this exact HTTPS
             // first-party host is eligible for a separate diagnostic navigation.
             for frame_url in Self::discover_sports_frame_urls(&tab) {
+                if frame_urls.len() >= MAX_FRAME_PROBES_PER_ROUTE {
+                    break;
+                }
                 if !frame_urls.contains(&frame_url) {
                     frame_urls.push(frame_url);
                 }
