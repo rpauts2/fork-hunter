@@ -103,6 +103,14 @@ impl OlimpParser {
             self.base_api_url, sport_id, section
         )
     }
+
+    fn referer_for_section(section: &str) -> &'static str {
+        if section == "live" {
+            "https://www.olimp.bet/live"
+        } else {
+            "https://www.olimp.bet/line"
+        }
+    }
 }
 
 #[async_trait]
@@ -340,7 +348,7 @@ impl OlimpParser {
     ) -> Result<(Vec<Event>, Vec<Odd>), Box<dyn std::error::Error + Send + Sync>> {
         let url = self.section_url(sport_id, section);
         debug!(url = url, "Olimp: fetching section");
-        let text = self.execute_request(&url).await?;
+        let text = self.execute_request(&url, section).await?;
         self.parse_response(&text, is_live)
     }
 
@@ -348,6 +356,7 @@ impl OlimpParser {
     async fn execute_request(
         &self,
         url: &str,
+        section: &str,
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
         let resp = self
             .client
@@ -358,7 +367,7 @@ impl OlimpParser {
             )
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
-            .header("Referer", "https://www.olimp.bet/")
+            .header("Referer", Self::referer_for_section(section))
             .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
             .send()
             .await?;
@@ -760,6 +769,18 @@ mod tests {
         assert_eq!(
             parser.section_url(0, "live"),
             "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events?vids%5B%5D="
+        );
+    }
+
+    #[test]
+    fn uses_the_matching_first_party_page_as_api_referer() {
+        assert_eq!(
+            OlimpParser::referer_for_section("live"),
+            "https://www.olimp.bet/live"
+        );
+        assert_eq!(
+            OlimpParser::referer_for_section("line/top"),
+            "https://www.olimp.bet/line"
         );
     }
 
