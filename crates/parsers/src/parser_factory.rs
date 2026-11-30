@@ -43,9 +43,9 @@ pub const RUSSIAN_BOOKMAKER_TARGET_SLUGS: &[&str] = &[
     "abet",
 ];
 
-/// Active Russian operator targets from the current 1Cupis partner/rates list (16 of 20 FNS-listed sites).
-/// Tennisi is excluded because 1Cupis explicitly marks it as paused; the other three
-/// non-active FNS entries have no confirmed public interactive line.
+/// Russian bookmaker operators currently listed as 1Cupis partners (17 of 20 FNS-listed sites).
+/// Tennisi is included after its return announcement and current partner listing, but its
+/// parser remains disabled until its first-party event and odds endpoints pass runtime checks.
 pub const ACTIVE_RUSSIAN_BOOKMAKER_SLUGS: &[&str] = &[
     "sportbet",
     "marathon",
@@ -63,11 +63,11 @@ pub const ACTIVE_RUSSIAN_BOOKMAKER_SLUGS: &[&str] = &[
     "pari",
     "betm",
     "bet24",
+    "tennisi",
 ];
 
-/// FNS-listed operators whose online betting is currently paused, dormant, or has
-/// no confirmed interactive betting line.
-pub const INACTIVE_RUSSIAN_BOOKMAKER_SLUGS: &[&str] = &["tennisi", "poolbet", "goldenbet", "abet"];
+/// FNS-listed operators not currently shown as active 1Cupis sportsbook partners.
+pub const INACTIVE_RUSSIAN_BOOKMAKER_SLUGS: &[&str] = &["poolbet", "goldenbet", "abet"];
 
 /// Russian bookmakers with a Rust parser implementation registered in the factory.
 /// Three FNS-listed operators currently have no verified public feed integration.
@@ -232,7 +232,7 @@ const BOOKMAKER_REGISTRY: &[BookmakerRegistryEntry] = &[
         source: "crates/parsers/src/tennisi.rs",
         execution_supported: false,
         notes: Some(
-            "Operator suspended acceptance of bets from 2026-09-01; public reporting says the site/app were left for withdrawals only through 2026-09-30. Keep disabled until the operator officially resumes interactive betting and the direct bookmaker line can be verified.",
+            "Tennisi announced its return on 2026-11-29 and is again listed on the current 1Cupis partners and rates pages. The first-party CGI line endpoints have not yet been verified after the platform relaunch; keep parser and scan execution disabled until real event and odds payloads pass runtime validation.",
         ),
     },
     BookmakerRegistryEntry {
@@ -692,8 +692,8 @@ mod tests {
         partition.sort_unstable();
         partition.dedup();
         assert_eq!(partition.len(), 20);
-        assert_eq!(active.len(), 16);
-        assert_eq!(inactive.len(), 4);
+        assert_eq!(active.len(), 17);
+        assert_eq!(inactive.len(), 3);
     }
 
     #[test]
