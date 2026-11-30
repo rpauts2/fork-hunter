@@ -22,6 +22,7 @@ const CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE: &str =
     "https://tennisi.bet/rt/cgi/!rt_home.CategoryInfo?gameid=5&categoryid={category_id}&lang=rus";
 const PREMATCH_FETCH_CONCURRENCY: usize = 4;
 const MAX_DISCOVERED_CATEGORY_IDS: usize = 25;
+const MAX_CATEGORY_IDS_PER_PROBE: usize = 5;
 const CATEGORY_HORIZONS: &[Option<&str>] = &[
     Some("today"),
     Some("tomorrow"),
@@ -361,14 +362,54 @@ impl TennisiParser {
         Ok(ids)
     }
 
+    fn merge_category_ids(
+        discovered: Vec<String>,
+        fallback: Option<&str>,
+    ) -> Vec<String> {
+        let mut seen = HashSet::new();
+        let mut ids = discovered
+            .into_iter()
+            .filter(|id| !id.trim().is_empty() && seen.insert(id.trim().to_string()))
+            .collect::<Vec<_>>();
+        if let Some(fallback) = fallback {
+            let fallback = fallback.trim();
+            if !fallback.is_empty() && seen.insert(fallback.to_string()) {
+                ids.push(fallback.to_string());
+            }
+        }
+        ids.truncate(MAX_CATEGORY_IDS_PER_PROBE);
+        ids
+    }
+
     async fn fetch_prematch_probe(
         &self,
         probe: PrematchProbe,
     ) -> Result<(Vec<Event>, Vec<Odd>), Box<dyn std::error::Error + Send + Sync>> {
-        let category_ids: Vec<String> = match probe.category_id {
-            Some(category_id) => vec![category_id.to_string()],
-            None => self.discover_category_ids(probe.slug).await?,
+        // Category IDs can change when Tennisi rolls out a new platform.
+        // Discover the current first-party IDs first, then retain the known ID
+        // only as a fallback for older pages or temporary discovery failures.
+        let discovered = match self.discover_category_ids(probe.slug).await {
+            Ok(ids) => ids,
+            Err(error) if probe.category_id.is_some() => {
+                warn!(
+                    sport = probe.slug,
+                    fallback = probe.category_id.unwrap_or_default(),
+                    error = %error,
+                    "Tennisi category discovery failed; using configured fallback"
+                );
+                Vec::new()
+            }
+            Err(error) => return Err(error),
         };
+        let category_ids = Self::merge_category_ids(discovered, probe.category_id);
+        if category_ids.is_empty() {
+            return Err(format!("Tennisi category IDs unavailable for sport {}", probe.slug).into());
+        }
+        info!(
+            sport = probe.slug,
+            category_ids = ?category_ids,
+            "Tennisi category IDs resolved"
+        );
         let mut merged_events = Vec::new();
         let mut merged_odds = Vec::new();
         let mut seen_events = HashSet::new();
@@ -1457,6 +1498,29 @@ mod tests {
                 && odd.line == Some(3.5)
                 && (odd.odds - 1.70).abs() < f64::EPSILON
         }));
+    }
+
+    #[test]
+    fn discovered_category_ids_take_priority_and_keep_legacy_fallback() {
+        let ids = TennisiParser::merge_category_ids(
+            vec![" 29010001 ".to_string(), "29010002".to_string(), "29010001".to_string()],
+            Some("137"),
+        );
+        assert_eq!(ids, vec![" 29010001 ", "29010002", "137"]);
+    }
+
+    #[test]
+    fn legacy_category_id_is_used_when_discovery_is_empty() {
+        let ids = TennisiParser::merge_category_ids(Vec::new(), Some("137"));
+        assert_eq!(ids, vec!["137"]);
+    }
+
+    #[test]
+    fn category_id_discovery_is_bounded_per_sport() {
+        let discovered = (0..10).map(|id| id.to_string()).collect::<Vec<_>>();
+        let ids = TennisiParser::merge_category_ids(discovered, Some("fallback"));
+        assert_eq!(ids.len(), MAX_CATEGORY_IDS_PER_PROBE);
+        assert_eq!(ids[0], "0");
     }
 
     #[test]
