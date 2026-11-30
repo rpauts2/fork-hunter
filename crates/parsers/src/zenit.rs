@@ -2469,16 +2469,18 @@ impl BookmakerParser for ZenitParser {
             }
 
             let mut results = Vec::new();
+            let mut task_errors = Vec::new();
             while let Some(task) = tasks.join_next().await {
                 match task {
                     Ok(result) => results.push(result),
-                    Err(error) => errors.push(format!("prematch sport task failed: {error}")),
+                    Err(error) => task_errors.push(format!("prematch sport task failed: {error}")),
                 }
             }
-            results
+            (results, task_errors)
         };
-        let (mut prematch_results, live_result) =
+        let ((mut prematch_results, task_errors), live_result) =
             tokio::join!(prematch_fetches, self.fetch_live());
+        errors.extend(task_errors);
 
         // Restore deterministic merge order after bounded concurrent fetching.
         prematch_results.sort_by_key(|(sport_id, _, _)| *sport_id);
