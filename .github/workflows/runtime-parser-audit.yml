@@ -40,7 +40,7 @@ jobs:
         id: diagnostics
         continue-on-error: true
         env:
-          RUST_LOG: "parsers::zenit=info,parsers::betcity=info"
+          RUST_LOG: "parsers::zenit=info,parsers::betcity=info,parsers::betm=debug,parsers::tennisi=info,parsers::melbet=info,parsers::olimp=info"
         run: |
           mkdir -p artifacts/nightly/runtime
           cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit \
