@@ -6,6 +6,8 @@ on:
       - work/core-engine-refactor
     paths:
       - ".github/workflows/runtime-parser-audit.yml"
+      - "crates/parsers/src/**"
+      - "crates/parsers/tests/fixtures/**"
   workflow_dispatch:
   schedule:
     - cron: "0 */6 * * *"
