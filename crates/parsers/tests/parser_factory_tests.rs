@@ -188,7 +188,7 @@ fn factory_surfaces_zenit_readiness() {
 }
 
 #[test]
-fn factory_keeps_paused_tennisi_registered_but_disabled() {
+fn factory_keeps_unverified_tennisi_registered_but_disabled() {
     let client = Arc::new(Client::builder().build().expect("failed to build client"));
     let factory = ParserFactory::new(client);
 
@@ -204,8 +204,9 @@ fn factory_keeps_paused_tennisi_registered_but_disabled() {
     assert_eq!(coverage.parser_type, "api");
     assert!(!coverage.enabled);
     assert!(!coverage.scan_supported);
-    assert!(notes.contains("suspended acceptance of bets"));
-    assert!(notes.contains("withdrawals only"));
+    assert!(notes.contains("announced its return"));
+    assert!(notes.contains("first-party CGI line endpoints"));
+    assert!(notes.contains("disabled"));
 }
 
 #[test]
