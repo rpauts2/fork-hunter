@@ -3412,7 +3412,7 @@ impl MelbetParser {
                 probe.profile,
                 None,
                 SPORTSBOOK_NAVIGATION_TIMEOUT_MS,
-                deadline,
+                probe_deadline,
             ) {
                 Ok(tab) => tab,
                 Err(error) => {
@@ -4814,7 +4814,10 @@ mod tests {
             "readyState": "interactive"
         }));
 
-        assert!(MelbetParser::route_matches_probe(&HEADLESS_PROBES[0], &snapshot));
+        assert!(MelbetParser::route_matches_probe(
+            &HEADLESS_PROBES[0],
+            &snapshot
+        ));
         assert!(MelbetParser::has_sportsbook_shell_markers(&snapshot));
         assert_eq!(
             MelbetParser::classify_route_status(&HEADLESS_PROBES[0], &snapshot, 0),
