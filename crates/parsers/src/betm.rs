@@ -1141,8 +1141,7 @@ mod tests {
         );
         assert!(BetMParser::trusted_sports_frame_url("https://example.com/live").is_none());
         assert!(
-            BetMParser::trusted_sports_frame_url("https://user:pass@sport.bet-m.ru/live")
-                .is_none()
+            BetMParser::trusted_sports_frame_url("https://user:pass@sport.bet-m.ru/live").is_none()
         );
     }
 
