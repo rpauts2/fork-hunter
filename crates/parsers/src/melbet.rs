@@ -99,7 +99,7 @@ struct HeadlessProbe {
 
 const HEADLESS_PROBES: &[HeadlessProbe] = &[
     HeadlessProbe {
-        url: "https://melbet.ru/ru/sport/overview",
+        url: "https://www.melbet.ru/ru/sport",
         is_live: true,
         surface: MelbetSurface::Desktop,
         route_hint: "desktop-live",
@@ -1649,7 +1649,7 @@ impl MelbetParser {
                 ParserDiagnosticCheck {
                     code: "melbet_regional_access_blocked".to_string(),
                     severity: DiagnosticSeverity::Warn,
-                    message: "The official melbet.ru and sport.melbet.ru sportsbook pages currently return a regional-unavailability / Cloudflare Error 1000S_BOX page from the development environment. The sportsbook shell and public odds transport cannot be inspected here.".to_string(),
+                    message: "The public www.melbet.ru/ru/sport landing page is now used as the primary desktop bootstrap route. The embedded sport.melbet.ru sportsbook remains region-blocked in the development environment, and public odds transport is not yet verified.".to_string(),
                 },
                 ParserDiagnosticCheck {
                     code: "melbet_transport_runtime_guardrail".to_string(),
@@ -1763,8 +1763,9 @@ impl MelbetParser {
                 && (path == "/ru/sport/overview" || path.starts_with("/ru/sport/live"))))
             && (final_url.contains(surface_token) || path.contains(surface_token)))
             || (probe.surface == MelbetSurface::Desktop
-                && (final_url.contains("/ru/sport") || path == "/ru/sport" || path == "/ru/sport/")
-                && iframe_match)
+                && final_url.contains("melbet.ru")
+                && (path == "/ru/sport" || path == "/ru/sport/")
+                && (iframe_match || !snapshot.title.trim().is_empty()))
     }
 
     fn has_bootstrap_markers(probe: &HeadlessProbe, snapshot: &MelbetBootstrapSnapshot) -> bool {
@@ -3697,6 +3698,7 @@ impl MelbetParser {
         let preflight_urls = [
             "https://sport.melbet.ru/partner/SportsBook/Home",
             "https://melbet.ru/ru/sport",
+            "https://www.melbet.ru/ru/sport",
         ];
         let mut region_blocked_urls = Vec::new();
 
@@ -4785,6 +4787,24 @@ mod tests {
     }
 
     #[test]
+    fn public_www_sports_landing_is_a_valid_desktop_bootstrap_route() {
+        let snapshot = MelbetBootstrapSnapshot::from_value(&serde_json::json!({
+            "url": "https://www.melbet.ru/ru/sport",
+            "origin": "https://www.melbet.ru",
+            "path": "/ru/sport",
+            "title": "Melbet Sports",
+            "readyState": "interactive"
+        }));
+
+        assert!(MelbetParser::route_matches_probe(&HEADLESS_PROBES[0], &snapshot));
+        assert!(MelbetParser::has_sportsbook_shell_markers(&snapshot));
+        assert_eq!(
+            MelbetParser::classify_route_status(&HEADLESS_PROBES[0], &snapshot, 0),
+            MelbetRouteStatus::BootstrapOnly
+        );
+    }
+
+    #[test]
     fn runtime_probe_plan_focuses_desktop_live_route() {
         let plan = MelbetParser::runtime_probe_plan();
         assert_eq!(plan.len(), 1);
@@ -4796,9 +4816,9 @@ mod tests {
     fn builds_synthetic_snapshot_for_navigation_failure() {
         let snapshot = MelbetParser::synthetic_navigation_failure_snapshot(&HEADLESS_PROBES[0]);
 
-        assert_eq!(snapshot.final_url, "https://melbet.ru/ru/sport/overview");
-        assert_eq!(snapshot.origin, "https://melbet.ru");
-        assert_eq!(snapshot.path, "/ru/sport/overview");
+        assert_eq!(snapshot.final_url, "https://www.melbet.ru/ru/sport");
+        assert_eq!(snapshot.origin, "https://www.melbet.ru");
+        assert_eq!(snapshot.path, "/ru/sport");
         assert_eq!(snapshot.profile_label, "desktop");
         assert_eq!(snapshot.user_agent, super::DESKTOP_USER_AGENT);
         assert_eq!(snapshot.inner_width, 1440);
