@@ -468,7 +468,9 @@ impl TennisiParser {
                     Some(horizon) => CATEGORY_INFO_URL_TEMPLATE
                         .replace("{category_id}", &category_id)
                         .replace("{horizon}", horizon),
-                    None => CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id),
+                    None => {
+                        CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id)
+                    }
                 };
                 let html = self.fetch_text(&url).await?;
                 let (events, odds) =
