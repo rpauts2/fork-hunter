@@ -423,7 +423,7 @@ impl TennisiParser {
             let remaining_horizons = CATEGORY_HORIZONS
                 .iter()
                 .copied()
-                .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
+                .filter(|horizon| !super::PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
                 .collect::<Vec<_>>();
 
             // Probe the broad and near-term windows first. If a category is
@@ -1570,14 +1570,14 @@ mod tests {
     #[test]
     fn preflight_horizons_cover_near_and_broad_windows() {
         for horizon in [None, Some("today"), Some("tomorrow"), Some("7"), Some("30")] {
-            assert!(PREFLIGHT_CATEGORY_HORIZONS.contains(&horizon));
-            assert!(CATEGORY_HORIZONS.contains(&horizon));
+            assert!(super::PREFLIGHT_CATEGORY_HORIZONS.contains(&horizon));
+            assert!(super::CATEGORY_HORIZONS.contains(&horizon));
         }
     }
 
     #[test]
     fn remaining_horizons_exclude_preflight_windows() {
-        let remaining = CATEGORY_HORIZONS
+        let remaining = super::CATEGORY_HORIZONS
             .iter()
             .copied()
             .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
