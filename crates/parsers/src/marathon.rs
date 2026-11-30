@@ -1115,7 +1115,7 @@ fn parse_catalog_float(value: &serde_json::Value) -> Option<f64> {
     parsed.is_finite().then_some(parsed)
 }
 
-fn resolve_source_taxonomy(
+pub(crate) fn resolve_source_taxonomy(
     source_sport_id: Option<u64>,
     sports_by_id: &HashMap<u64, &serde_json::Value>,
     tournament_infos_by_id: &HashMap<u64, &serde_json::Value>,
