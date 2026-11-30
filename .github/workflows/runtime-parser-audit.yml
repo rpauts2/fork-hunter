@@ -41,7 +41,7 @@ jobs:
           RUST_LOG: "parsers::zenit=info,parsers::betcity=info,parsers::betm=debug,parsers::tennisi=info,parsers::melbet=info,parsers::olimp=info"
         run: |
           mkdir -p artifacts/nightly/runtime
-          cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit \
+          cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit --json-stdout \
             --json-out artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json \
             sportbet marathon baltbet betboom betcity betm bettery fonbet leon ligastavok \
             melbet olimp pari winline zenit bet24 tennisi
