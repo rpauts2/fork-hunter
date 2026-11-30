@@ -158,10 +158,8 @@ impl ZenitParser {
             serde_json::Value::Object(map) => {
                 if let Some(games) = map.get("games").and_then(|value| value.as_array()) {
                     for game_id in games {
-                        if let Some(game_id) = game_id.as_u64() {
-                            game_ids.insert(game_id.to_string());
-                        } else if let Some(game_id) = game_id.as_str() {
-                            game_ids.insert(game_id.to_string());
+                        if let Some(game_id) = Self::parse_string_id(game_id) {
+                            game_ids.insert(game_id);
                         }
                     }
                 }
@@ -2151,6 +2149,29 @@ mod tests {
                 "unexpected fallback mapping for source ID {source_id}"
             );
         }
+    }
+
+    #[test]
+    fn collect_game_ids_trims_string_ids_and_keeps_numeric_ids() {
+        let payload = json!({
+            "games": [123, " 456 ", "789", "", "   "],
+            "nested": {
+                "games": [" 999 "]
+            }
+        });
+        let mut game_ids = std::collections::HashSet::new();
+
+        ZenitParser::collect_game_ids(&payload, &mut game_ids);
+
+        assert_eq!(
+            game_ids,
+            std::collections::HashSet::from([
+                "123".to_string(),
+                "456".to_string(),
+                "789".to_string(),
+                "999".to_string()
+            ])
+        );
     }
 
     #[test]
