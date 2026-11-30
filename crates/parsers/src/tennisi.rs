@@ -1264,13 +1264,17 @@ impl BookmakerParser for TennisiParser {
             }
         }
 
-        if all_events.is_empty()
-            && all_odds.is_empty()
-            && failed_sources.len() == PREMATCH_PROBES.len() + 1
-        {
+        if all_events.is_empty() || all_odds.is_empty() {
+            let failure_summary = if failed_sources.is_empty() {
+                "all official live and prematch probes completed, but no actionable events with priced markets were returned".to_string()
+            } else {
+                format!(
+                    "no actionable events with priced markets; feed errors: {}",
+                    failed_sources.join("; ")
+                )
+            };
             return Err(std::io::Error::other(format!(
-                "all Tennisi feeds failed: {}",
-                failed_sources.join("; ")
+                "Tennisi direct feed is not runtime-ready: {failure_summary}"
             ))
             .into());
         }
