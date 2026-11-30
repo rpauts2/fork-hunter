@@ -104,12 +104,8 @@ impl OlimpParser {
         )
     }
 
-    fn referer_for_section(section: &str) -> &'static str {
-        if section == "live" {
-            "https://www.olimp.bet/live"
-        } else {
-            "https://www.olimp.bet/line"
-        }
+    fn referer_for_section(_section: &str) -> &'static str {
+        "https://www.olimp.bet/"
     }
 }
 
