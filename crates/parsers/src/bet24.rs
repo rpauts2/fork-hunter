@@ -623,6 +623,84 @@ mod parser_fixture_tests {
     }
 
     #[test]
+    fn uses_root_sport_id_for_reused_factor_catalog_entries() {
+        let catalog = FactorsCatalog::new(
+            Arc::new(reqwest::Client::new()),
+            "https://example.invalid",
+            3000,
+        );
+        catalog.parse_catalog(&serde_json::json!({
+            "configs": [
+                {
+                    "sports": ["29086"],
+                    "markets": [{
+                        "caption": "Исходы",
+                        "tag": "result",
+                        "marketEventKindsSets": [{"factorSets": [{"columns": [
+                            {"caption": "1", "columnType": 1, "factors": ["921"]}
+                        ]}]}]
+                    }]
+                },
+                {
+                    "sports": ["11634"],
+                    "markets": [{
+                        "caption": "Победитель",
+                        "tag": "to_win",
+                        "marketEventKindsSets": [{"factorSets": [{"columns": [
+                            {"caption": "1", "columnType": 1, "factors": ["921"]}
+                        ]}]}]
+                    }]
+                }
+            ]
+        }));
+        let payload = serde_json::json!({
+            "sports": [
+                {"id": 29086, "kind": "sport", "name": "Киберспорт"},
+                {"id": 117354, "parentId": 29086, "kind": "segment", "name": "Dota 2"},
+                {"id": 11634, "kind": "sport", "name": "Крикет"},
+                {"id": 148686, "parentId": 11634, "kind": "segment", "name": "T20 India"}
+            ],
+            "events": [
+                {
+                    "id": 12345,
+                    "team1": "Home Esports",
+                    "team2": "Away Esports",
+                    "place": "line",
+                    "sportId": 117354,
+                    "name": ""
+                },
+                {
+                    "id": 12346,
+                    "team1": "Home Cricket",
+                    "team2": "Away Cricket",
+                    "place": "line",
+                    "sportId": 148686,
+                    "name": ""
+                }
+            ],
+            "customFactors": [
+                {"e": 12345, "factors": [{"f": 921, "v": 2.10}]},
+                {"e": 12346, "factors": [{"f": 921, "v": 2.20}]}
+            ]
+        });
+
+        let (events, odds) =
+            _24betParser::parse_api_response_with_catalog(&payload, false, Some(&catalog))
+                .expect("root sport IDs should resolve reused factor IDs");
+
+        assert_eq!(events.len(), 2);
+        assert_eq!(odds.len(), 2);
+        assert!(events.iter().any(|event| {
+            event.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64)
+                == Some(29086)
+        }));
+        assert!(events.iter().any(|event| {
+            event.extra.get("source_sport_root_id").and_then(serde_json::Value::as_u64)
+                == Some(11634)
+        }));
+    }
+
+    #[test]
     fn ambiguous_sport_scoped_factor_id_is_quarantined_before_legacy_fallback() {
         let catalog = FactorsCatalog::new(
             Arc::new(reqwest::Client::new()),
