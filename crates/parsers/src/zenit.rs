@@ -2446,15 +2446,37 @@ impl BookmakerParser for ZenitParser {
         // number of independent sport catalogues concurrently, while keeping
         // each sport's own pagination and missing-game expansion sequential.
         // Live is independent and can be fetched during the prematch sweep.
-        use futures::StreamExt;
-        let prematch_fetches = futures::stream::iter(sport_ids.into_iter().map(|sport| async move {
-            let result = self
-                .fetch_sport("https://zenit.win/ajax/line/printer/react", sport.id, false)
-                .await;
-            (sport.id, sport.count, result)
-        }))
-        .buffer_unordered(Self::MAX_CONCURRENT_SPORT_FETCHES)
-        .collect::<Vec<_>>();
+        let client = self.client.clone();
+        let prematch_fetches = async move {
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(
+                Self::MAX_CONCURRENT_SPORT_FETCHES,
+            ));
+            let mut tasks = tokio::task::JoinSet::new();
+
+            for sport in sport_ids {
+                let parser = ZenitParser::new(client.clone());
+                let semaphore = semaphore.clone();
+                tasks.spawn(async move {
+                    let _permit = semaphore
+                        .acquire_owned()
+                        .await
+                        .expect("Zenit sport-fetch semaphore remains open");
+                    let result = parser
+                        .fetch_sport("https://zenit.win/ajax/line/printer/react", sport.id, false)
+                        .await;
+                    (sport.id, sport.count, result)
+                });
+            }
+
+            let mut results = Vec::new();
+            while let Some(task) = tasks.join_next().await {
+                match task {
+                    Ok(result) => results.push(result),
+                    Err(error) => errors.push(format!("prematch sport task failed: {error}")),
+                }
+            }
+            results
+        };
         let (mut prematch_results, live_result) =
             tokio::join!(prematch_fetches, self.fetch_live());
 
