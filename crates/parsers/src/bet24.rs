@@ -239,7 +239,14 @@ impl _24betParser {
         // Build event lookup with both raw and root sport IDs.
         let mut event_map: HashMap<
             u64,
-            (String, String, String, Option<i64>, Option<u64>, Option<u64>),
+            (
+                String,
+                String,
+                String,
+                Option<i64>,
+                Option<u64>,
+                Option<u64>,
+            ),
         > = HashMap::new();
         for event_data in events_data {
             if !crate::marathon::event_place_matches_feed(event_data, is_live) {
@@ -289,8 +296,14 @@ impl _24betParser {
                     cf.get("e").and_then(parse_u64_value),
                     cf.get("factors").and_then(|f| f.as_array()),
                 ) {
-                    if let Some((team1, team2, league_name, start_time, source_sport_id, source_sport_root_id)) =
-                        event_map.get(&event_id)
+                    if let Some((
+                        team1,
+                        team2,
+                        league_name,
+                        start_time,
+                        source_sport_id,
+                        source_sport_root_id,
+                    )) = event_map.get(&event_id)
                     {
                         if !event_indices.contains_key(&event_id) {
                             let sport = Self::detect_sport(league_name);
