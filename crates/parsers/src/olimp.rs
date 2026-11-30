@@ -348,7 +348,28 @@ impl OlimpParser {
         let url = self.section_url(language_id, section);
         debug!(url = url, "Olimp: fetching section");
         let text = self.execute_request(&url, section).await?;
-        self.parse_response(&text, is_live)
+
+        match self.parse_response(&text, is_live) {
+            Ok(parsed) => Ok(parsed),
+            Err(primary_error) if section == "line/top" => {
+                // The public site has also exposed the prematch catalogue under
+                // /line/popular. Try this first-party route only after the
+                // canonical endpoint fails to return a parseable JSON payload.
+                let fallback_section = "line/popular";
+                let fallback_url = self.section_url(language_id, fallback_section);
+                debug!(url = fallback_url, "Olimp: trying first-party prematch fallback");
+                let fallback_text = self
+                    .execute_request(&fallback_url, fallback_section)
+                    .await?;
+                self.parse_response(&fallback_text, is_live).map_err(|fallback_error| {
+                    std::io::Error::other(format!(
+                        "Olimp line/top failed: {primary_error}; line/popular failed: {fallback_error}"
+                    ))
+                    .into()
+                })
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Execute a request using the caller-configured HTTP client.
@@ -768,6 +789,10 @@ mod tests {
         assert_eq!(
             parser.section_url(0, "live"),
             "https://www.olimp.bet/api/v4/0/live/sports-with-competitions-with-events?vids%5B%5D="
+        );
+        assert_eq!(
+            parser.section_url(0, "line/popular"),
+            "https://www.olimp.bet/api/v4/0/line/popular/sports-with-competitions-with-events?vids%5B%5D="
         );
     }
 
