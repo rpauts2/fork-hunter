@@ -588,6 +588,26 @@ mod parser_fixture_tests {
     }
 
     #[test]
+    fn source_sport_hierarchy_returns_root_sport_id_for_factor_scope() {
+        let sports = vec![
+            serde_json::json!({"id": 29086, "kind": "sport", "name": "Киберспорт"}),
+            serde_json::json!({
+                "id": 117354,
+                "parentId": 29086,
+                "kind": "segment",
+                "name": "Dota 2. BLAST Slam"
+            }),
+        ];
+
+        let (sport, league, root_sport_id) =
+            PariParser::source_sport_and_league(&sports, 117354, "");
+
+        assert_eq!(sport, Sport::Esports);
+        assert_eq!(league, "Dota 2. BLAST Slam");
+        assert_eq!(root_sport_id, 29086);
+    }
+
+    #[test]
     fn direct_factor_catalog_resolves_unknown_ids_by_sport_and_selection() {
         let catalog = catalog_with_sport_scoped_totals();
         let payload = serde_json::json!({
