@@ -82,7 +82,7 @@ impl ZenitParser {
     const PAGE_STEP: usize = 3000;
     const PAGE_LENGTH: &str = "3000";
     const GAME_BATCH_SIZE: usize = 200;
-    const MAX_CONCURRENT_SPORT_FETCHES: usize = 8;
+    const MAX_CONCURRENT_SPORT_FETCHES: usize = 4;
     // Raw Ross payloads are not yet normalized into actionable odds; keep their
     // diagnostic capture bounded so they cannot stall the main event feed.
     const MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT: usize = 200;

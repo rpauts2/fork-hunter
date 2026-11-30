@@ -6,10 +6,6 @@ on:
       - work/core-engine-refactor
     paths:
       - ".github/workflows/runtime-parser-audit.yml"
-      - "crates/parsers/**"
-      - "crates/shared/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
   workflow_dispatch:
   schedule:
     - cron: "0 14 * * *"
@@ -23,6 +19,7 @@ concurrency:
 
 jobs:
   runtime-audit:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[runtime-audit]')
     name: Direct bookmaker feed audit (17 partners)
     runs-on: ubuntu-latest
     timeout-minutes: 25
