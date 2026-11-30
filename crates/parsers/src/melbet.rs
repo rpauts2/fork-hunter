@@ -2429,7 +2429,7 @@ impl MelbetParser {
                 probe.profile,
                 Some(referer),
                 SPORTSBOOK_NAVIGATION_TIMEOUT_MS,
-                probe_deadline,
+                deadline,
             ) {
                 Ok(tab) => tab,
                 Err(_) => {
@@ -3720,7 +3720,7 @@ impl MelbetParser {
         let preflight_urls = PUBLIC_PREFLIGHT_URLS;
         let mut region_blocked_urls = Vec::new();
 
-        for url in preflight_urls {
+        for url in preflight_urls.iter().copied() {
             match self
                 .client
                 .get(url)
@@ -3779,7 +3779,7 @@ mod tests {
     use super::{
         MelbetBootstrapSnapshot, MelbetParser, MelbetReadinessDiagnostics, MelbetRouteProbeResult,
         MelbetRouteStatus, HEADLESS_PROBES, MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS,
-        SPORTSBOOK_BASE_URL, SPORTSBOOK_HOME_URL,
+        PUBLIC_PREFLIGHT_URLS, SPORTSBOOK_BASE_URL, SPORTSBOOK_HOME_URL,
     };
     use shared::Sport;
     use std::time::Duration;
