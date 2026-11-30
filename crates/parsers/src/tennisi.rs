@@ -23,6 +23,8 @@ const CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE: &str =
 const PREMATCH_FETCH_CONCURRENCY: usize = 4;
 const MAX_DISCOVERED_CATEGORY_IDS: usize = 25;
 const MAX_CATEGORY_IDS_PER_PROBE: usize = 5;
+const PREFLIGHT_CATEGORY_HORIZONS: &[Option<&str>] =
+    &[None, Some("today"), Some("tomorrow"), Some("7"), Some("30")];
 const CATEGORY_HORIZONS: &[Option<&str>] = &[
     Some("today"),
     Some("tomorrow"),
@@ -417,14 +419,55 @@ impl TennisiParser {
         let mut seen_odds = HashSet::new();
 
         for category_id in category_ids {
-            for horizon in CATEGORY_HORIZONS {
+            let mut category_has_data = false;
+            let remaining_horizons = CATEGORY_HORIZONS
+                .iter()
+                .copied()
+                .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
+                .collect::<Vec<_>>();
+
+            // Probe the broad and near-term windows first. If a category is
+            // empty across these windows, avoid issuing the remaining 27 CGI
+            // requests for a category that currently has no events.
+            for horizon in PREFLIGHT_CATEGORY_HORIZONS {
                 let url = match horizon {
                     Some(horizon) => CATEGORY_INFO_URL_TEMPLATE
                         .replace("{category_id}", &category_id)
                         .replace("{horizon}", horizon),
-                    None => {
-                        CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id)
+                    None => CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id),
+                };
+                let html = self.fetch_text(&url).await?;
+                let (events, odds) =
+                    Self::parse_prematch_page(&html, probe.sport, probe.slug, &category_id);
+                category_has_data |= !events.is_empty() || !odds.is_empty();
+
+                for event in events {
+                    if seen_events.insert(event.id.clone()) {
+                        merged_events.push(event);
                     }
+                }
+                for odd in odds {
+                    if seen_odds.insert(odd.id.clone()) {
+                        merged_odds.push(odd);
+                    }
+                }
+            }
+
+            if !category_has_data {
+                info!(
+                    sport = probe.slug,
+                    category_id,
+                    "Tennisi category empty in preflight windows; skipping remaining horizons"
+                );
+                continue;
+            }
+
+            for horizon in remaining_horizons {
+                let url = match horizon {
+                    Some(horizon) => CATEGORY_INFO_URL_TEMPLATE
+                        .replace("{category_id}", &category_id)
+                        .replace("{horizon}", horizon),
+                    None => CATEGORY_INFO_URL_NO_HORIZON_TEMPLATE.replace("{category_id}", &category_id),
                 };
                 let html = self.fetch_text(&url).await?;
                 let (events, odds) =
@@ -1522,6 +1565,29 @@ mod tests {
         let ids = TennisiParser::merge_category_ids(discovered, Some("fallback"));
         assert_eq!(ids.len(), super::MAX_CATEGORY_IDS_PER_PROBE);
         assert_eq!(ids[0], "0");
+    }
+
+    #[test]
+    fn preflight_horizons_cover_near_and_broad_windows() {
+        for horizon in [None, Some("today"), Some("tomorrow"), Some("7"), Some("30")] {
+            assert!(PREFLIGHT_CATEGORY_HORIZONS.contains(&horizon));
+            assert!(CATEGORY_HORIZONS.contains(&horizon));
+        }
+    }
+
+    #[test]
+    fn remaining_horizons_exclude_preflight_windows() {
+        let remaining = CATEGORY_HORIZONS
+            .iter()
+            .copied()
+            .filter(|horizon| !PREFLIGHT_CATEGORY_HORIZONS.contains(horizon))
+            .collect::<Vec<_>>();
+        assert!(!remaining.contains(&None));
+        assert!(!remaining.contains(&Some("today")));
+        assert!(!remaining.contains(&Some("tomorrow")));
+        assert!(!remaining.contains(&Some("7")));
+        assert!(!remaining.contains(&Some("30")));
+        assert!(!remaining.is_empty());
     }
 
     #[test]
