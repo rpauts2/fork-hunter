@@ -177,6 +177,7 @@ fn factory_surfaces_zenit_readiness() {
     let readiness = coverage
         .readiness
         .expect("Zenit readiness should be present");
+    assert!(coverage.scan_supported);
     assert!(matches!(
         readiness.stage,
         shared::ParserReadinessStage::RolloutReady
@@ -185,7 +186,12 @@ fn factory_surfaces_zenit_readiness() {
     assert!(readiness
         .checks
         .iter()
-        .any(|check| check.code == "strict_nightly_regressed_to_zero"));
+        .any(|check| check.code == "recent_runtime_volume_sample"
+            && matches!(check.severity, shared::DiagnosticSeverity::Pass)));
+    assert!(readiness
+        .checks
+        .iter()
+        .any(|check| check.code == "rate_limit_regression_429"));
 }
 
 #[test]

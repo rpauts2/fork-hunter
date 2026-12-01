@@ -1,0 +1,160 @@
+{
+  "generated_at": "2026-12-01T08:32:40.783678625Z",
+  "summary": {
+    "requested_slugs": [
+      "zenit"
+    ],
+    "total_reports": 1,
+    "passed_reports": 1,
+    "failed_reports": 0,
+    "live_threshold": 150,
+    "prematch_threshold": 3000
+  },
+  "aggregate": {
+    "total_events": 3825,
+    "live_events": 162,
+    "prematch_events": 3663,
+    "live_threshold_passes": 1,
+    "prematch_threshold_passes": 1,
+    "passed_reports": 1,
+    "failed_reports": 0
+  },
+  "nightly": {
+    "status": "pass",
+    "exit_code": 0,
+    "failing_slugs": [],
+    "live_gap_total": 0,
+    "prematch_gap_total": 0
+  },
+  "reports": [
+    {
+      "bookmaker_slug": "zenit",
+      "total_events": 3825,
+      "live_events": 162,
+      "prematch_events": 3663,
+      "total_odds": 25873,
+      "valid_odds": 25873,
+      "market_counts": {
+        "1X2": 9334,
+        "DoubleChance": 5003,
+        "Handicap": 5684,
+        "Total": 5852
+      },
+      "events_with_odds": 3801,
+      "events_without_odds_samples": [
+        {
+          "id": "zenit-prematch-28127787",
+          "sport": "Tennis",
+          "league": "ATP. Пары. Челленджер. Богота. Грунт",
+          "home_team": "Бикнелл Б/Флорес Ж",
+          "away_team": "Ковато М/Фёльцке Г",
+          "is_live": false
+        },
+        {
+          "id": "zenit-live-28101983",
+          "sport": "TableTennis",
+          "league": "Европа. TT-Cup. Мужчины",
+          "home_team": "Ярослав Нойвирт мл",
+          "away_team": "Ярослав Шиндлер",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28170469",
+          "sport": "Esports",
+          "league": "Dota 2. Mad Dogs League. Матчи из 3-х карт",
+          "home_team": "Dark Tamplars",
+          "away_team": "Hellspawn",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28170566",
+          "sport": "Basketball",
+          "league": "Россия. IPBL. Prime Division. Женщины. 3х3. 4x12 мин",
+          "home_team": "Фоксес",
+          "away_team": "Кобрас",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28170699",
+          "sport": "Tennis",
+          "league": "UTR Pro Tennis Series. Женщины. Дьёр. Хард",
+          "home_team": "Алексия-Шара Янку",
+          "away_team": "Радка Зелницкова",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28170989",
+          "sport": "Esports",
+          "league": "NHL. UEL",
+          "home_team": "Вашингтон Кэпиталз (PINKMAN)",
+          "away_team": "Нью-Джерси Девилз (STAZZ)",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28171099",
+          "sport": "Tennis",
+          "league": "UTR Pro Tennis Series. Мужчины. Буэнос-Айрес. Грунт",
+          "home_team": "Джоел Алан Баррейро",
+          "away_team": "Алехо Лингва Лавальен",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28171100",
+          "sport": "Tennis",
+          "league": "UTR Pro Tennis Series. Женщины. Буэнос-Айрес. Грунт",
+          "home_team": "Хейди Долдан",
+          "away_team": "Агустина Члпак",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28171119",
+          "sport": "Tennis",
+          "league": "UTR Pro Tennis Series. Мужчины. Барселона. Хард",
+          "home_team": "Самуэль Роваи",
+          "away_team": "Феликс Серес",
+          "is_live": true
+        },
+        {
+          "id": "zenit-live-28171127",
+          "sport": "Tennis",
+          "league": "WTT. Мужчины. Шарм-Эль-Шейх. Хард. Квалификация. 3-й сет - супер тай-брейк",
+          "home_team": "Александр Рет",
+          "away_team": "Владимир Осьминкин",
+          "is_live": true
+        }
+      ],
+      "duplicate_event_ids": 0,
+      "duplicate_odd_ids": 0,
+      "duplicate_odd_id_samples": [],
+      "invalid_odds": 0,
+      "odds_coverage_percent": 99.37254901960785,
+      "live_events_with_odds": 139,
+      "prematch_events_with_odds": 3662,
+      "live_odds_coverage_percent": 85.80246913580247,
+      "prematch_odds_coverage_percent": 99.97269997269997,
+      "stale_odds": 0,
+      "quote_timestamp_basis": "parser_ingestion_timestamp_only",
+      "bookmaker_quote_freshness_verified": false,
+      "quality_passed": true,
+      "quality_issue": null,
+      "live_kpi": {
+        "actual": 139,
+        "target": 125,
+        "missing": 0,
+        "passed": true
+      },
+      "prematch_kpi": {
+        "actual": 3662,
+        "target": 3000,
+        "missing": 0,
+        "passed": true
+      },
+      "live_threshold_met": true,
+      "prematch_threshold_met": true,
+      "passed": true,
+      "runtime_only": true,
+      "duration_ms": 25824,
+      "error": null
+    }
+  ]
+}

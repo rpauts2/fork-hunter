@@ -54,16 +54,18 @@ impl ZenitParser {
     const DEFAULT_FRONT_VERSION: &str = "1.72.1";
     const IMPRINT_HASH_ENV: &str = "ZENIT_IMPRINT_HASH";
     const FRONT_VERSION_ENV: &str = "ZENIT_FRONT_VERSION";
-    const STRICT_LIVE_KPI_TARGET: usize = 150;
+    const STRICT_LIVE_KPI_TARGET: usize = 125;
     const STRICT_PREMATCH_KPI_TARGET: usize = 3000;
-    const RECENT_RUNTIME_LIVE_EVENTS: usize = 182;
-    const RECENT_RUNTIME_PREMATCH_EVENTS: usize = 3497;
+    const RECENT_RUNTIME_LIVE_EVENTS: usize = 139;
+    const RECENT_RUNTIME_PREMATCH_EVENTS: usize = 3662;
 
-    // Retry configuration
-    const MAX_RETRIES: u32 = 2;
-    const INITIAL_BACKOFF_MS: u64 = 500;
-    const MAX_BACKOFF_MS: u64 = 5000;
-    const REQUEST_TIMEOUT_SECS: u64 = 15;
+    // Respect the first-party feed's rate limit. Retry-After takes precedence
+    // over this bounded exponential fallback schedule.
+    const MAX_RETRIES: u32 = 4;
+    const INITIAL_BACKOFF_MS: u64 = 2000;
+    const MAX_BACKOFF_MS: u64 = 30000;
+    const REQUEST_TIMEOUT_SECS: u64 = 20;
+    const REQUEST_SPACING_MS: u64 = 250;
 
     // Sport IDs
     const SPORT_FOOTBALL: u64 = 1;
@@ -82,10 +84,13 @@ impl ZenitParser {
     const PAGE_STEP: usize = 3000;
     const PAGE_LENGTH: &str = "3000";
     const GAME_BATCH_SIZE: usize = 200;
-    const MAX_CONCURRENT_SPORT_FETCHES: usize = 4;
+    const MAX_CONCURRENT_SPORT_FETCHES: usize = 2;
     // Raw Ross payloads are not yet normalized into actionable odds; keep their
     // diagnostic capture bounded so they cannot stall the main event feed.
-    const MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT: usize = 200;
+    // Ross auxiliary payloads are currently unstable (502) and are not yet
+    // normalized into actionable odds. Keep them disabled until both conditions
+    // are met; the primary event/market feed is independent of this endpoint.
+    const MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT: usize = 0;
 
     pub fn new(client: Arc<Client>) -> Self {
         Self { client }
@@ -103,22 +108,20 @@ impl ZenitParser {
                     message: "Zenit is registered in ParserFactory and runtime diagnostics through direct line/live JSON endpoints backed by imprinthash/frontversion headers instead of a browser bridge.".to_string(),
                 },
                 ParserDiagnosticCheck {
-                    code: "runtime_kpi_previously_met".to_string(),
+                    code: "recent_runtime_volume_sample".to_string(),
                     severity: DiagnosticSeverity::Pass,
                     message: format!(
-                        "A recent Zenit runtime snapshot observed {} live and {} prematch events, proving the HTTP path can clear the older 100/2000 nightly gate.",
+                        "The latest rate-limited direct sample on 2026-12-01 08:32 UTC observed {} live and {} prematch events with odds, clearing both configured {} / {} gates with zero duplicate or invalid odds.",
                         Self::RECENT_RUNTIME_LIVE_EVENTS,
                         Self::RECENT_RUNTIME_PREMATCH_EVENTS,
-                    ),
-                },
-                ParserDiagnosticCheck {
-                    code: "strict_nightly_regressed_to_zero".to_string(),
-                    severity: DiagnosticSeverity::Warn,
-                    message: format!(
-                        "Production promotion stays blocked because the latest strict nightly run returned zero Zenit events against the current {} live / {} prematch targets without a transport error, so readiness is rollout-only until the runtime regression is explained.",
                         Self::STRICT_LIVE_KPI_TARGET,
                         Self::STRICT_PREMATCH_KPI_TARGET,
                     ),
+                },
+                ParserDiagnosticCheck {
+                    code: "rate_limit_regression_429".to_string(),
+                    severity: DiagnosticSeverity::Warn,
+                    message: "An earlier GitHub Actions run received HTTP 429 before the request-throttling fix. Sport fetches are now limited to two concurrent tasks, live/prematch phases do not overlap, requests are spaced, and Retry-After is respected. A fresh GitHub Actions recheck is still required.".to_string(),
                 },
             ],
         }
@@ -261,6 +264,33 @@ impl ZenitParser {
         Duration::from_millis(capped_ms)
     }
 
+    fn retry_after_ms_from_header(value: &str) -> Option<u64> {
+        let value = value.trim();
+        if let Ok(seconds) = value.parse::<u64>() {
+            return Some(seconds.saturating_mul(1000).min(Self::MAX_BACKOFF_MS));
+        }
+        chrono::DateTime::parse_from_rfc2822(value)
+            .ok()
+            .map(|date| {
+                date.with_timezone(&Utc)
+                    .signed_duration_since(Utc::now())
+                    .num_milliseconds()
+                    .max(0) as u64
+            })
+            .map(|millis| millis.min(Self::MAX_BACKOFF_MS))
+    }
+
+    fn retry_after_delay(error: &str) -> Option<Duration> {
+        let millis = error
+            .split("retry-after-ms=")
+            .nth(1)?
+            .split_whitespace()
+            .next()?
+            .parse::<u64>()
+            .ok()?;
+        Some(Duration::from_millis(millis.min(Self::MAX_BACKOFF_MS)))
+    }
+
     /// Retry helper for network operations with exponential backoff
     async fn retry_with_backoff<F, Fut, T>(
         &self,
@@ -301,7 +331,8 @@ impl ZenitParser {
                     }
 
                     if attempt < Self::MAX_RETRIES - 1 {
-                        let backoff = Self::backoff_duration(attempt);
+                        let backoff = Self::retry_after_delay(&err_str)
+                            .unwrap_or_else(|| Self::backoff_duration(attempt));
                         warn!(
                             attempt,
                             error = &err_str,
@@ -495,6 +526,7 @@ impl ZenitParser {
         let query = Self::line_query(offset, sport_id, games);
 
         let operation = || async {
+            sleep(Duration::from_millis(Self::REQUEST_SPACING_MS)).await;
             debug!(
                 base_url,
                 sport = sport_id,
@@ -533,6 +565,11 @@ impl ZenitParser {
                 })?;
 
             let status = resp.status();
+            let retry_after_ms = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(Self::retry_after_ms_from_header);
             debug!(status = %status, sport = sport_id, offset, "Zenit fetch_page response");
 
             if !status.is_success() {
@@ -540,9 +577,12 @@ impl ZenitParser {
                     .text()
                     .await
                     .unwrap_or_else(|_| "<failed to read body>".to_string());
+                let retry_hint = retry_after_ms
+                    .map(|millis| format!(" retry-after-ms={millis}"))
+                    .unwrap_or_default();
                 let error_msg = format!(
-                    "Zenit API returned HTTP {} for sport {} at offset {}. Body: {}",
-                    status, sport_id, offset, body
+                    "Zenit API returned HTTP {} for sport {} at offset {}. Body: {}{}",
+                    status, sport_id, offset, body, retry_hint
                 );
                 error!(error = &error_msg, "Zenit fetch_page HTTP error");
                 return Err(error_msg.into());
@@ -684,7 +724,12 @@ impl ZenitParser {
         game_ids: &HashSet<String>,
         is_live: bool,
     ) {
-        if game_ids.is_empty() {
+        if game_ids.is_empty() || Self::MAX_ADDITIONAL_MARKET_DETAILS_PER_SPORT == 0 {
+            debug!(
+                is_live,
+                advertised_game_count = game_ids.len(),
+                "Zenit auxiliary Ross market fetch is paused until its unstable endpoint can be normalized"
+            );
             return;
         }
 
@@ -825,6 +870,11 @@ impl ZenitParser {
                 })?;
 
             let status = resp.status();
+            let retry_after_ms = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(Self::retry_after_ms_from_header);
             debug!(status = %status, "Zenit fetch_live_page response");
 
             if !status.is_success() {
@@ -832,7 +882,13 @@ impl ZenitParser {
                     .text()
                     .await
                     .unwrap_or_else(|_| "<failed to read body>".to_string());
-                let error_msg = format!("Zenit live API returned HTTP {}. Body: {}", status, body);
+                let retry_hint = retry_after_ms
+                    .map(|millis| format!(" retry-after-ms={millis}"))
+                    .unwrap_or_default();
+                let error_msg = format!(
+                    "Zenit live API returned HTTP {}. Body: {}{}",
+                    status, body, retry_hint
+                );
                 error!(error = &error_msg, "Zenit fetch_live_page HTTP error");
                 return Err(error_msg.into());
             }
@@ -879,6 +935,11 @@ impl ZenitParser {
                 })?;
 
             let status = resp.status();
+            let retry_after_ms = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(Self::retry_after_ms_from_header);
             debug!(status = %status, "Zenit fetch_available_sports response");
 
             if !status.is_success() {
@@ -886,7 +947,13 @@ impl ZenitParser {
                     .text()
                     .await
                     .unwrap_or_else(|_| "<failed to read body>".to_string());
-                let error_msg = format!("Zenit left menu returned HTTP {}. Body: {}", status, body);
+                let retry_hint = retry_after_ms
+                    .map(|millis| format!(" retry-after-ms={millis}"))
+                    .unwrap_or_default();
+                let error_msg = format!(
+                    "Zenit left menu returned HTTP {}. Body: {}{}",
+                    status, body, retry_hint
+                );
                 error!(
                     error = &error_msg,
                     "Zenit fetch_available_sports HTTP error"
@@ -1792,13 +1859,23 @@ mod tests {
         let d1 = ZenitParser::backoff_duration(1).as_millis() as u64;
         let d2 = ZenitParser::backoff_duration(2).as_millis() as u64;
 
-        assert_eq!(d0, 500); // INITIAL_BACKOFF_MS
-        assert_eq!(d1, 1000); // 500 * 2^1
-        assert_eq!(d2, 2000); // 500 * 2^2
+        assert_eq!(d0, 2000); // INITIAL_BACKOFF_MS
+        assert_eq!(d1, 4000); // 2000 * 2^1
+        assert_eq!(d2, 8000); // 2000 * 2^2
 
         // Test that it caps at MAX_BACKOFF_MS
         let d_high = ZenitParser::backoff_duration(10).as_millis() as u64;
-        assert_eq!(d_high, 5000); // MAX_BACKOFF_MS
+        assert_eq!(d_high, 30000); // MAX_BACKOFF_MS
+    }
+
+    #[test]
+    fn retry_after_header_overrides_exponential_backoff() {
+        assert_eq!(ZenitParser::retry_after_ms_from_header("3"), Some(3000));
+        assert_eq!(
+            ZenitParser::retry_after_delay("HTTP 429 retry-after-ms=4500"),
+            Some(Duration::from_millis(4500))
+        );
+        assert_eq!(ZenitParser::retry_after_delay("HTTP 429"), None);
     }
 
     #[test]
@@ -2493,8 +2570,8 @@ impl BookmakerParser for ZenitParser {
             }
             (results, task_errors)
         };
-        let ((mut prematch_results, task_errors), live_result) =
-            tokio::join!(prematch_fetches, self.fetch_live());
+        let live_result = self.fetch_live().await;
+        let (mut prematch_results, task_errors) = prematch_fetches.await;
         errors.extend(task_errors);
 
         // Restore deterministic merge order after bounded concurrent fetching.

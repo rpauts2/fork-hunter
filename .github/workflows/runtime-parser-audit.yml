@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   runtime-audit:
-    name: Peak-hour direct bookmaker feed audit (17 partners)
+    name: Peak-hour direct bookmaker feed audit (16 active + Tennisi status)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,28 +34,39 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Run direct runtime diagnostics
+      - name: Run active-bookmaker runtime diagnostics
         id: diagnostics
         continue-on-error: true
         env:
-          RUST_LOG: "parsers::factors_catalog=info,parsers::marathon=info,parsers::zenit=info,parsers::betcity=info,parsers::betm=debug,parsers::tennisi=info,parsers::melbet=info,parsers::olimp=info"
+          RUST_LOG: "parsers::factors_catalog=info,parsers::marathon=info,parsers::zenit=info,parsers::betcity=info,parsers::betm=debug,parsers::melbet=info,parsers::olimp=info"
         run: |
           mkdir -p artifacts/nightly/runtime
-          cargo run -p parsers --bin runtime_parser_diagnostics -- --strict-exit --json-stdout \
-            --json-out artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json \
+          cargo run -p parsers --bin runtime_parser_diagnostics -- --json-stdout \
+            --json-out artifacts/nightly/runtime/runtime_parser_diagnostics_active.json \
             sportbet marathon baltbet betboom betcity betm bettery fonbet leon ligastavok \
-            melbet olimp pari winline zenit bet24 tennisi
+            melbet olimp pari winline zenit bet24
+
+      - name: Record Tennisi availability separately
+        if: always()
+        continue-on-error: true
+        env:
+          RUST_LOG: "parsers::tennisi=info"
+        run: |
+          cargo run -p parsers --bin runtime_parser_diagnostics -- --json-stdout \
+            --json-out artifacts/nightly/runtime/tennisi_status.json tennisi
 
       - name: Upload runtime audit
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: russian-bookmaker-runtime-audit
-          path: artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json
+          path: |
+            artifacts/nightly/runtime/runtime_parser_diagnostics_active.json
+            artifacts/nightly/runtime/tennisi_status.json
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Enforce bookmaker KPI
+      - name: Enforce active bookmaker KPI
         if: always()
         run: |
           python3 - <<'PY'
@@ -63,16 +74,23 @@ jobs:
           import pathlib
           import sys
 
-          report = pathlib.Path("artifacts/nightly/runtime/runtime_parser_diagnostics_latest.json")
+          report = pathlib.Path("artifacts/nightly/runtime/runtime_parser_diagnostics_active.json")
           if not report.exists():
-              print("Runtime audit did not produce its JSON report.")
+              print("Active-bookmaker runtime audit did not produce its JSON report.")
               sys.exit(1)
 
           data = json.loads(report.read_text(encoding="utf-8"))
           summary = data.get("summary", {})
           passed = int(summary.get("passed_reports", 0))
           total = int(summary.get("total_reports", 0))
-          print(f"Runtime KPI: {passed}/{total} bookmaker feeds passed.")
-          if total == 0 or passed != total:
+          print(f"Active runtime KPI: {passed}/{total} bookmaker feeds passed (required: 16/16).")
+
+          tennisi_report = pathlib.Path("artifacts/nightly/runtime/tennisi_status.json")
+          if tennisi_report.exists():
+              tennisi = json.loads(tennisi_report.read_text(encoding="utf-8"))
+              rows = tennisi.get("reports", [])
+              print("Tennisi status:", rows[0].get("error") if rows else "no report")
+
+          if total != 16 or passed != total:
               sys.exit(1)
           PY

@@ -280,9 +280,9 @@ const BOOKMAKER_REGISTRY: &[BookmakerRegistryEntry] = &[
         aliases: &["zenit"],
         parser_type: "api",
         source: "crates/parsers/src/zenit.rs",
-        execution_supported: false,
+        execution_supported: true,
         notes: Some(
-            "Pure HTTP parser with imprinthash authentication is registered for scan coverage and runtime diagnostics; readiness now keeps Zenit below production because recent strict nightly runs regressed to zero events after an earlier runtime pass.",
+            "Zenit uses direct first-party live/prematch JSON endpoints with bounded pagination, serialized sport fetching and Retry-After-aware backoff. The 2026-12-01 08:32 UTC runtime sample passed 139 live / 3,662 prematch events with 25,873 valid odds and zero duplicate/invalid quotes. Auxiliary Ross markets remain paused because that separate endpoint is unstable and not normalized; production promotion still requires quote-freshness verification and a peak-hour repeat.",
         ),
     },
     BookmakerRegistryEntry {
@@ -895,17 +895,17 @@ mod tests {
         assert!(readiness
             .checks
             .iter()
-            .any(|check| check.code == "runtime_kpi_previously_met"
+            .any(|check| check.code == "recent_runtime_volume_sample"
                 && matches!(check.severity, DiagnosticSeverity::Pass)));
         assert!(readiness
             .checks
             .iter()
-            .any(|check| check.code == "strict_nightly_regressed_to_zero"
+            .any(|check| check.code == "rate_limit_regression_429"
                 && matches!(check.severity, DiagnosticSeverity::Warn)));
         assert_eq!(
             coverage.notes.as_deref(),
             Some(
-                "Pure HTTP parser with imprinthash authentication is registered for scan coverage and runtime diagnostics; readiness now keeps Zenit below production because recent strict nightly runs regressed to zero events after an earlier runtime pass."
+                "Zenit uses direct first-party live/prematch JSON endpoints with bounded pagination, serialized sport fetching and Retry-After-aware backoff. The 2026-12-01 08:32 UTC runtime sample passed 139 live / 3,662 prematch events with 25,873 valid odds and zero duplicate/invalid quotes. Auxiliary Ross markets remain paused because that separate endpoint is unstable and not normalized; production promotion still requires quote-freshness verification and a peak-hour repeat."
             )
         );
     }
