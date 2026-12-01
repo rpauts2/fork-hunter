@@ -324,9 +324,9 @@ const BOOKMAKER_REGISTRY: &[BookmakerRegistryEntry] = &[
         aliases: &["olimp"],
         parser_type: "api",
         source: "crates/parsers/src/olimp.rs",
-        execution_supported: false,
+        execution_supported: true,
         notes: Some(
-            "HTTP parser is re-enabled through the direct Olimp competitions-with-events API path; readiness now locks one bounded 2026-11-26 runtime probe showing non-empty live and prematch event volume while production promotion remains gated.",
+            "Olimp uses the current first-party /platform-api/sports, /platform-api/markets and /platform-api/v2/events endpoints with cursor pagination. A direct 2026-12-01 runtime snapshot passed its configured live and prematch volume gates with 24,280 valid odds; production promotion remains gated pending bookmaker-side quote freshness and repeatable peak-hour samples.",
         ),
     },
 ];
@@ -957,7 +957,7 @@ mod tests {
         assert_eq!(
             metadata.notes.as_deref(),
             Some(
-                "HTTP parser is re-enabled through the direct Olimp competitions-with-events API path; readiness now locks one bounded 2026-11-26 runtime probe showing non-empty live and prematch event volume while production promotion remains gated."
+                "Olimp uses the current first-party /platform-api/sports, /platform-api/markets and /platform-api/v2/events endpoints with cursor pagination. A direct 2026-12-01 runtime snapshot passed its configured live and prematch volume gates with 24,280 valid odds; production promotion remains gated pending bookmaker-side quote freshness and repeatable peak-hour samples."
             )
         );
     }

@@ -2522,6 +2522,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+ "tracing-subscriber",
  "url",
  "which 6.0.3",
 ]

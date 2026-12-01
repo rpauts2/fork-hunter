@@ -88,13 +88,14 @@ fn factory_locks_olimp_runtime_readiness_snapshot() {
         .expect("Olimp coverage should be present");
 
     assert!(coverage.enabled);
+    assert!(coverage.scan_supported);
     assert_eq!(coverage.parser_type, "api");
 
     let notes = coverage
         .notes
         .expect("Olimp coverage notes should be present");
-    assert!(notes.contains("2026-11-26 runtime probe"));
-    assert!(notes.contains("non-empty live and prematch event volume"));
+    assert!(notes.contains("2026-12-01 runtime snapshot"));
+    assert!(notes.contains("/platform-api/v2/events"));
 
     let readiness = coverage
         .readiness
@@ -104,13 +105,13 @@ fn factory_locks_olimp_runtime_readiness_snapshot() {
     assert!(readiness.checks.iter().any(|check| check.code
         == "historical_runtime_sample_observed"
         && matches!(check.severity, DiagnosticSeverity::Pass)
-        && check.message.contains("164 live")
-        && check.message.contains("1509 prematch")
+        && check.message.contains("102 live")
+        && check.message.contains("2866 prematch")
         && check.message.contains("historical direct-transport sample")));
     assert!(readiness
         .checks
         .iter()
-        .any(|check| check.code == "production_volume_still_unlocked"
+        .any(|check| check.code == "bookmaker_quote_freshness_unverified"
             && matches!(check.severity, DiagnosticSeverity::Warn)));
 }
 

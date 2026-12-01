@@ -31,7 +31,7 @@ The repository workflow `.github/workflows/runtime-parser-audit.yml` probes all 
 
 ## Latest archived runtime snapshot
 
-The 2026-11-30 20:34 UTC night snapshot is archived at `docs/parsers/runtime_audit_2026-11-30_2034_17.json`. It returned actionable lines from 11/17 partners, passed structural checks for all 11, and met both volume KPIs for 2/17. The configured 11:00 UTC audit is intended as the strict peak-hour acceptance window once the workflow is on `main`; the night snapshot is retained as a diagnostic baseline, not a release pass.
+The 2026-12-01 08:12 UTC off-peak snapshot is archived at `docs/parsers/runtime_audit_2026-12-01_0812_17.json`. It returned actionable lines from 12/17 partners, passed structural checks for all 12 reachable sources, and met both volume KPIs for 3/17 (Leon, Olimp and Winline). Four sources returned no usable line: BetBoom and Liga Stavok (QRATOR protection), Bet-M (HTTP 403 from this region), MelBet (regional access restriction), plus Tennisi is still registered but not accepting actionable bets. This is a diagnostic baseline, not the peak-hour release pass. A fresh 16-active-bookmaker audit is scheduled for 11:00 UTC (14:00 Moscow) on 2026-12-01; it excludes Tennisi while its betting feed remains unavailable.
 
 ## Targeted usage
 
