@@ -81,8 +81,16 @@ impl CorridorScanner {
         // orientation. Sort bookmaker/line legs so a feed-order change does
         // not create a duplicate cache entry.
         let mut legs = [
-            format!("{}|{:016x}", c.bookmaker_a.trim().to_lowercase(), c.line_a.to_bits()),
-            format!("{}|{:016x}", c.bookmaker_b.trim().to_lowercase(), c.line_b.to_bits()),
+            format!(
+                "{}|{:016x}",
+                c.bookmaker_a.trim().to_lowercase(),
+                c.line_a.to_bits()
+            ),
+            format!(
+                "{}|{:016x}",
+                c.bookmaker_b.trim().to_lowercase(),
+                c.line_b.to_bits()
+            ),
         ];
         legs.sort();
 
