@@ -608,8 +608,20 @@ mod tests {
     fn normalizes_selection_aliases_across_bookmakers() {
         let detector = ValueDetector::new(5.0);
         let events = vec![
-            make_event_with_details("book-a-event", "book-a", "Premier League", "Arsenal", "Chelsea"),
-            make_event_with_details("book-b-event", "book-b", "Premier League", "Arsenal", "Chelsea"),
+            make_event_with_details(
+                "book-a-event",
+                "book-a",
+                "Premier League",
+                "Arsenal",
+                "Chelsea",
+            ),
+            make_event_with_details(
+                "book-b-event",
+                "book-b",
+                "Premier League",
+                "Arsenal",
+                "Chelsea",
+            ),
         ];
         let odds = vec![
             make_odd("book-a-event", "book-a", "1", 2.50),
