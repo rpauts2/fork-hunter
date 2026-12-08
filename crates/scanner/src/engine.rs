@@ -20,7 +20,6 @@ use parsers::base::{BookmakerParser, ParserResult};
 use parsers::circuit_breaker::{CircuitBreaker, CircuitState};
 use persistence::freebet_lifecycle::FreebetLifecycleStore;
 use persistence::history::SurebetHistory;
-use shared::Sport;
 use shared::config::{FeatureFlags, ParserResultCaps, RuntimeProfile, ScannerConfig};
 use shared::models::{ParserRuntimeSnapshot, RuntimeCircuitState, ScannerMetrics};
 use shared::odds::OddsType;
@@ -356,10 +355,7 @@ impl GhostScanner {
         roots
     }
 
-    fn resolve_synced_data_path_in_roots(
-        filename: &str,
-        roots: &[PathBuf],
-    ) -> Option<PathBuf> {
+    fn resolve_synced_data_path_in_roots(filename: &str, roots: &[PathBuf]) -> Option<PathBuf> {
         roots
             .iter()
             .map(|root| root.join(filename))
@@ -769,7 +765,6 @@ impl GhostScanner {
         // while it is present in this cycle and passes fresh-odds verification.
         let previous_surebets = self.surebets_cache.read().clone();
         let mut active_surebets = HashMap::new();
-        let mut newly_active_surebets = 0usize;
         let mut checked_matches = 0usize;
 
         for (fp, match_events) in &matches {
@@ -795,8 +790,7 @@ impl GhostScanner {
             }
 
             let raw_surebets = self.find_cross_bk_surebets(match_events, &match_odds);
-            let verification_odds: Vec<Odd> =
-                match_odds.iter().map(|odd| (*odd).clone()).collect();
+            let verification_odds: Vec<Odd> = match_odds.iter().map(|odd| (*odd).clone()).collect();
             let mut verified_count = 0usize;
             let mut newly_active_for_match = 0usize;
 
@@ -809,8 +803,7 @@ impl GhostScanner {
                     .odds_verifier
                     .verify_surebet(surebet, &verification_odds)
                     .await;
-                let is_verified =
-                    verification_passes(&verification, self.calculator.min_profit);
+                let is_verified = verification_passes(&verification, self.calculator.min_profit);
 
                 if !is_verified {
                     debug!(
@@ -842,7 +835,6 @@ impl GhostScanner {
                     .or_insert_with(|| verified_surebet.clone());
 
                 if !was_active {
-                    newly_active_surebets += 1;
                     newly_active_for_match += 1;
                     if let Err(error) = self.history.save(&verified_surebet).await {
                         warn!(
@@ -1425,7 +1417,7 @@ fn default_parser_timeout_secs(slug: &str, request_timeout_secs: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{GhostScanner, default_parser_timeout_secs, verification_passes};
+    use super::{default_parser_timeout_secs, verification_passes, GhostScanner};
     use async_trait::async_trait;
     use auto_betting::engine::AutoBetEngine;
     use bankroll_manager::manager::BankrollManager;
@@ -1453,9 +1445,9 @@ mod tests {
     };
     use std::collections::HashMap;
     use std::path::PathBuf;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::time::{Duration, sleep};
+    use std::sync::Arc;
+    use tokio::time::{sleep, Duration};
 
     #[derive(Debug)]
     struct MockParser {
@@ -1650,37 +1642,28 @@ mod tests {
             .join("..")
             .join("..");
 
-        assert!(
-            GhostScanner::synced_data_search_roots()
-                .iter()
-                .any(|root| root == &expected_root)
-        );
+        assert!(GhostScanner::synced_data_search_roots()
+            .iter()
+            .any(|root| root == &expected_root));
     }
 
     #[test]
     fn synced_data_path_resolution_uses_only_existing_files() {
-        let root = std::env::temp_dir().join(format!(
-            "fork-hunter-synced-data-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("fork-hunter-synced-data-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).expect("temporary root");
         let roots = vec![root.clone()];
 
-        assert!(
-            GhostScanner::resolve_synced_data_path_in_roots(
-                "betcity_events_synced.json",
-                &roots
-            )
-            .is_none()
-        );
+        assert!(GhostScanner::resolve_synced_data_path_in_roots(
+            "betcity_events_synced.json",
+            &roots
+        )
+        .is_none());
 
         let fixture = root.join("betcity_events_synced.json");
         std::fs::write(&fixture, "{}").expect("temporary synced fixture");
         assert_eq!(
-            GhostScanner::resolve_synced_data_path_in_roots(
-                "betcity_events_synced.json",
-                &roots
-            ),
+            GhostScanner::resolve_synced_data_path_in_roots("betcity_events_synced.json", &roots),
             Some(fixture)
         );
 
@@ -2010,12 +1993,10 @@ mod tests {
         assert_eq!(snapshot.total_runs, 1);
         assert_eq!(snapshot.last_error, None);
         assert!((snapshot.uptime_percent - 0.0).abs() < f64::EPSILON);
-        assert!(
-            snapshot
-                .validation_checks
-                .iter()
-                .any(|check| check.code == "empty_payload")
-        );
+        assert!(snapshot
+            .validation_checks
+            .iter()
+            .any(|check| check.code == "empty_payload"));
     }
 
     #[tokio::test]
