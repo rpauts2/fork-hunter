@@ -891,6 +891,17 @@ impl GhostScanner {
             middle_result.search_time_ms
         );
 
+        // CorridorScanner was registered and exposed through get_corridors(),
+        // but the main cycle never invoked it. Populate its live cache from the
+        // same normalized, event-linked snapshot used by the other detectors.
+        let corridor_opportunities = self.corridor_scanner.scan(&normalized, &calc_odds);
+        if !corridor_opportunities.is_empty() {
+            info!(
+                count = corridor_opportunities.len(),
+                "Corridor opportunities detected"
+            );
+        }
+
         let odds_errors = self
             .odds_error_detector
             .detect_event_aware_errors(&normalized, &calc_odds);
