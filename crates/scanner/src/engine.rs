@@ -1003,22 +1003,25 @@ impl GhostScanner {
         } else {
             "prematch"
         };
-        let match_date = norm_event
-            .start_time
-            .map(|time| time.date_naive().to_string())
-            .unwrap_or_else(|| "unknown-date".into());
+        let (match_date, bookmaker_scope) = match norm_event.start_time {
+            Some(time) => (time.date_naive().to_string(), "cross-bookmaker".to_string()),
+            None => (
+                "unknown-date".to_string(),
+                format!("unknown-kickoff:{}", norm_event.bookmaker_slug.to_lowercase()),
+            ),
+        };
 
-        // Sort teams to match feeds that reverse home/away order. The date
-        // prevents two fixtures between the same teams in the same league
-        // from being merged into one event.
+        // Sort teams to match feeds that reverse home/away order. If kickoff
+        // time is missing, keep the event bookmaker-scoped: identical teams
+        // can meet repeatedly and cannot be safely joined across feeds.
         let (first, second) = if home < away {
             (home, away)
         } else {
             (away, home)
         };
         format!(
-            "{:?}|{}|{}|{}|{}|{}",
-            event.sport, live_state, match_date, league, first, second
+            "{:?}|{}|{}|{}|{}|{}|{}",
+            event.sport, live_state, match_date, league, first, second, bookmaker_scope
         )
     }
 
@@ -1522,7 +1525,7 @@ mod tests {
             league: "Premier League".into(),
             home_team: "Arsenal".into(),
             away_team: "Chelsea".into(),
-            start_time: None,
+            start_time: Some(Utc::now()),
             is_live: false,
             bookmaker_slug: bookmaker.into(),
             raw_url: None,
@@ -1700,6 +1703,17 @@ mod tests {
         assert_ne!(
             GhostScanner::event_fingerprint(&base_event),
             GhostScanner::event_fingerprint(&live_event)
+        );
+    }
+
+    #[test]
+    fn event_fingerprint_does_not_cross_match_events_without_kickoff_time() {
+        let first = make_test_event("event-one", "pari");
+        let second = make_test_event("event-two", "fonbet");
+
+        assert_ne!(
+            GhostScanner::event_fingerprint(&first),
+            GhostScanner::event_fingerprint(&second)
         );
     }
 
