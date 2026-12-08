@@ -1025,7 +1025,10 @@ impl GhostScanner {
             Some(time) => (time.date_naive().to_string(), "cross-bookmaker".to_string()),
             None => (
                 "unknown-date".to_string(),
-                format!("unknown-kickoff:{}", norm_event.bookmaker_slug.to_lowercase()),
+                format!(
+                    "unknown-kickoff:{}",
+                    norm_event.bookmaker_slug.to_lowercase()
+                ),
             ),
         };
 
