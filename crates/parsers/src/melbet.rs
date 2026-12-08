@@ -5160,7 +5160,7 @@ mod tests {
 
         assert!(wrapped.contains("Promise.race"));
         assert!(wrapped.contains("getTopLiveSports"));
-        assert!(wrapped.contains("5000"));
+        assert!(wrapped.contains("15000"));
         assert!(wrapped.contains("window.$httpApi.getTopLiveSports()"));
     }
 
