@@ -104,13 +104,12 @@ impl MiddleDetector {
 
             for middle in self.find_event_total_middles(event, &match_odds) {
                 let key = format!(
-                    "{}|{}|{}|{}|{}|{}|{:016x}|{:016x}",
+                    "{}|{}|{}|{}|{}|{:016x}|{:016x}",
                     middle.bookmaker_a,
                     middle.bookmaker_b,
                     middle.market_a,
                     middle.market_b,
                     middle.win_win_scenario.as_deref().unwrap_or_default(),
-                    middle.event_id,
                     middle.odds_a.to_bits(),
                     middle.odds_b.to_bits()
                 );
@@ -349,8 +348,8 @@ mod tests {
         let events = vec![event()];
         let detector = MiddleDetector::default();
         let same_book = vec![
-            odd("book-a", OddsType::Over, 2.5, 2.0),
-            odd("book-a", OddsType::Under, 3.5, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 2.5, 2.0),
+            odd("book-a", "event-1", OddsType::Under, 3.5, 2.0),
         ];
         assert!(detector.find_middles(&events, &same_book).opportunities.is_empty());
 
