@@ -81,11 +81,9 @@ impl ValueDetector {
             let Some(key) = self.market_scope_key(odd, &event_fingerprints) else {
                 continue;
             };
-            let Some(reference_odds) = Self::peer_reference_odds(
-                &market_averages,
-                &key,
-                &odd.bookmaker_slug,
-            ) else {
+            let Some(reference_odds) =
+                Self::peer_reference_odds(&market_averages, &key, &odd.bookmaker_slug)
+            else {
                 continue;
             };
 
@@ -403,7 +401,10 @@ impl ValueDetector {
             Some(time) => (time.date_naive().to_string(), "cross-bookmaker".to_string()),
             None => (
                 "unknown-date".to_string(),
-                format!("unknown-kickoff:{}", norm_event.bookmaker_slug.to_lowercase()),
+                format!(
+                    "unknown-kickoff:{}",
+                    norm_event.bookmaker_slug.to_lowercase()
+                ),
             ),
         };
 
