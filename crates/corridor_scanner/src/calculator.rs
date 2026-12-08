@@ -167,9 +167,7 @@ impl CorridorCalculator {
 
     fn is_over(odd: &Odd) -> bool {
         let selection = odd.selection.trim().to_lowercase();
-        if selection.contains("under")
-            || selection.contains("меньше")
-            || selection.contains("тм")
+        if selection.contains("under") || selection.contains("меньше") || selection.contains("тм")
         {
             return false;
         }
@@ -181,9 +179,7 @@ impl CorridorCalculator {
 
     fn is_under(odd: &Odd) -> bool {
         let selection = odd.selection.trim().to_lowercase();
-        if selection.contains("over")
-            || selection.contains("больше")
-            || selection.contains("тб")
+        if selection.contains("over") || selection.contains("больше") || selection.contains("тб")
         {
             return false;
         }
