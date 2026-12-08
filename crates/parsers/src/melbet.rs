@@ -2262,7 +2262,7 @@ impl MelbetParser {
                             sportId: Number(item.Id || 0),
                             eventCount: Number(item.EC || 0)
                         }}));
-                "#,
+
 
                 request_expr = request_expr,
             )
@@ -2278,7 +2278,7 @@ impl MelbetParser {
                             sportId: Number(item.Id || 0),
                             eventCount: Number(item.EC || 0)
                         }}));
-                "#,
+
 
                 request_expr = request_expr,
             )
@@ -3773,9 +3773,10 @@ impl MelbetParser {
 mod tests {
     use super::{
         MelbetBootstrapSnapshot, MelbetParser, MelbetReadinessDiagnostics, MelbetRouteProbeResult,
-        MelbetRouteStatus, HEADLESS_PROBES, MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS,
-        PUBLIC_PREFLIGHT_URLS, SPORTSBOOK_BASE_URL, SPORTSBOOK_HOME_URL, SPORTSBOOK_SPORT_LIMIT,
-        SPORTSBOOK_EVENT_LIMIT, SPORTSBOOK_HTTP_API_TIMEOUT_MS, MELBET_PER_ROUTE_TIMEOUT_SECS,
+        MelbetRouteStatus, HEADLESS_PROBES, MELBET_PER_ROUTE_TIMEOUT_SECS,
+        MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS, PUBLIC_PREFLIGHT_URLS, SPORTSBOOK_BASE_URL,
+        SPORTSBOOK_EVENT_LIMIT, SPORTSBOOK_HOME_URL, SPORTSBOOK_HTTP_API_TIMEOUT_MS,
+        SPORTSBOOK_SPORT_LIMIT,
     };
     use shared::Sport;
     use std::time::Duration;
