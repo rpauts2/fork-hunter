@@ -160,6 +160,7 @@ function mapCorridor(corridor: BackendCorridorOpportunity): CorridorOpportunity 
     ?? corridor.scenarios?.find((scenario) => scenario.both_win)?.probability
     ?? 0
   const expectedRoi = corridor.expected_roi ?? corridor.ev_percent ?? 0
+  const isTotalMarket = /total|тотал/i.test(corridor.market)
 
   return {
     id: String(corridor.id),
@@ -175,13 +176,13 @@ function mapCorridor(corridor: BackendCorridorOpportunity): CorridorOpportunity 
     legs: [
       {
         bookmaker: corridor.bookmaker_a,
-        selection: `${corridor.market} ${corridor.line_a}`,
+        selection: isTotalMarket ? `Больше ${corridor.line_a}` : `Линия ${corridor.line_a}`,
         odds: corridor.odds_a,
         line: corridor.line_a,
       },
       {
         bookmaker: corridor.bookmaker_b,
-        selection: `${corridor.market} ${corridor.line_b}`,
+        selection: isTotalMarket ? `Меньше ${corridor.line_b}` : `Линия ${corridor.line_b}`,
         odds: corridor.odds_b,
         line: corridor.line_b,
       },
