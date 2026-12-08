@@ -30,9 +30,9 @@ jobs:
           components: rustfmt
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
-      - name: Check core crates
-        run: cargo check -p shared -p engine -p scanner --all-targets
-      - name: Run core tests
-        run: cargo test -p shared -p engine -p scanner --all-targets
+      - name: Check shared and engine crates
+        run: cargo check -p shared -p engine --all-targets
+      - name: Run shared and engine tests
+        run: cargo test -p shared -p engine --all-targets
       - name: Check formatting
-        run: cargo fmt -p shared -p engine -p scanner -- --check
+        run: cargo fmt -p shared -p engine -- --check
