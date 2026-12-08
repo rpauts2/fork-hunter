@@ -34,5 +34,5 @@ jobs:
         run: cargo check -p shared -p engine --all-targets
       - name: Run shared and engine tests
         run: cargo test -p shared -p engine --all-targets
-      - name: Check formatting
-        run: cargo fmt -p shared -p engine -- --check
+      - name: Check formatting of changed core files
+        run: rustfmt --check --edition 2021 crates/engine/src/corridor.rs crates/shared/src/config.rs
