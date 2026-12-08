@@ -97,7 +97,7 @@ impl BaltbetParser {
                 ParserDiagnosticCheck {
                     code: "strict_feed_error_propagation_pending_runtime_confirmation".to_string(),
                     severity: DiagnosticSeverity::Warn,
-                    message: "The parser now fails closed when advertised prematch groups or live source branches are unavailable; repeated runtime confirmation is required before production promotion.".to_string(),
+                    message: "The parser retains successful first-party prematch groups when sibling groups return transient errors; runtime KPI and freshness gates still control promotion.".to_string(),
                 },
             ],
         }
@@ -455,14 +455,25 @@ impl BaltbetParser {
             }
         }
 
-        if !failures.is_empty() {
+        if results.is_empty() {
             return Err(std::io::Error::other(format!(
-                "Baltbet prematch fetched {} of {} advertised groups; failures: {}",
-                results.len(),
+                "Baltbet prematch fetched 0 of {} advertised groups; failures: {}",
                 expected_group_count,
                 failures.join("; ")
             ))
             .into());
+        }
+        if !failures.is_empty() {
+            // Keep valid first-party data from successful groups. A transient 503
+            // on one category must not discard the entire bookmaker catalogue.
+            // The runtime KPI still decides whether this partial snapshot is usable.
+            warn!(
+                fetched_groups = results.len(),
+                expected_groups = expected_group_count,
+                failed_groups = failures.len(),
+                failures = %failures.join("; "),
+                "Baltbet prematch returned a partial group catalogue"
+            );
         }
 
         let mut events = Vec::new();
