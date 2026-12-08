@@ -26,7 +26,9 @@ const LEGACY_PREMATCH_FEATURED_GROUP_LIMIT: usize = 40;
 const LIVE_BANNER_FETCH_CONCURRENCY: usize = 8;
 const LIVE_GROUPING_FETCH_CONCURRENCY: usize = 8;
 const LIVE_BANNER_PROBE_LIMIT: usize = 72;
-const LEGACY_PREMATCH_FETCH_CONCURRENCY: usize = 10;
+const LEGACY_PREMATCH_FETCH_CONCURRENCY: usize = 6;
+const LEGACY_PREMATCH_GROUP_MAX_ATTEMPTS: usize = 3;
+const LEGACY_PREMATCH_GROUP_RETRY_DELAY_MS: u64 = 500;
 const STRICT_LIVE_KPI_TARGET: usize = 150;
 const STRICT_PREMATCH_KPI_TARGET: usize = 3000;
 const RECENT_STRICT_LIVE_EVENTS: usize = 183;
@@ -422,24 +424,48 @@ impl BaltbetParser {
                 );
                 let group_id = sport_link.group_id;
                 let sport_label = sport_link.sport_label;
-                let resp = client
-                    .get(&url)
-                    .header(
-                        "Accept",
-                        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                    )
-                    .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
-                    .send()
-                    .await;
+                let mut last_error = String::new();
+                for attempt in 0..LEGACY_PREMATCH_GROUP_MAX_ATTEMPTS {
+                    let response = client
+                        .get(&url)
+                        .header(
+                            "Accept",
+                            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        )
+                        .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
+                        .send()
+                        .await;
 
-                match resp {
-                    Ok(resp) if resp.status().is_success() => match resp.text().await {
-                        Ok(html) => Ok((group_id, sport_label, html)),
-                        Err(error) => Err(format!("group={group_id} body-read={error}")),
-                    },
-                    Ok(resp) => Err(format!("group={group_id} http={}", resp.status())),
-                    Err(error) => Err(format!("group={group_id} request={error}")),
+                    match response {
+                        Ok(response) if response.status().is_success() => {
+                            return match response.text().await {
+                                Ok(html) => Ok((group_id, sport_label, html)),
+                                Err(error) => Err(format!("group={group_id} body-read={error}")),
+                            };
+                        }
+                        Ok(response) => {
+                            let status = response.status();
+                            last_error = format!("group={group_id} http={status}");
+                            let retryable = status.is_server_error()
+                                || status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+                            if !retryable || attempt + 1 == LEGACY_PREMATCH_GROUP_MAX_ATTEMPTS {
+                                return Err(last_error);
+                            }
+                        }
+                        Err(error) => {
+                            last_error = format!("group={group_id} request={error}");
+                            if attempt + 1 == LEGACY_PREMATCH_GROUP_MAX_ATTEMPTS {
+                                return Err(last_error);
+                            }
+                        }
+                    }
+
+                    let backoff = LEGACY_PREMATCH_GROUP_RETRY_DELAY_MS
+                        .saturating_mul(1_u64 << attempt.min(4));
+                    tokio::time::sleep(std::time::Duration::from_millis(backoff)).await;
                 }
+
+                Err(last_error)
             }
         }))
         .buffer_unordered(LEGACY_PREMATCH_FETCH_CONCURRENCY)
