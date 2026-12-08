@@ -18,8 +18,10 @@ impl CorridorFinder {
         // Event IDs are bookmaker-local, so different books usually have
         // different IDs for the same fixture. Match event metadata before
         // pairing prices; grouping only by market creates cross-match false positives.
-        let events_by_id: HashMap<&str, &Event> =
-            events.iter().map(|event| (event.id.as_str(), event)).collect();
+        let events_by_id: HashMap<&str, &Event> = events
+            .iter()
+            .map(|event| (event.id.as_str(), event))
+            .collect();
         let odds_by_market = self.group_by_market(all_odds);
         let normalizer = Normalizer::new();
         let mut corridors = Vec::new();
