@@ -296,7 +296,8 @@ impl SurebetCalculator {
                 "sets"
             } else if m.contains("map") || m.contains("карт") {
                 "maps"
-            } else if (m.contains("team") && m.contains("total")) || m.contains("индивидуаль") {
+            } else if (m.contains("team") && m.contains("total")) || m.contains("индивидуаль")
+            {
                 "team_total"
             } else {
                 "generic"
@@ -339,7 +340,8 @@ impl SurebetCalculator {
             || m.contains("match outcome")
         {
             "1x2"
-        } else if m.contains("both teams") || m.contains("btts") || m.contains("обе забьют") {
+        } else if m.contains("both teams") || m.contains("btts") || m.contains("обе забьют")
+        {
             "btts"
         } else if (m.contains("even") && m.contains("odd"))
             || m.contains("чет/нечет")
