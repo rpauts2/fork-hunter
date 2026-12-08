@@ -1126,7 +1126,7 @@ impl GhostScanner {
             .collect();
 
         self.calculator
-            .find_surebets(std::slice::from_ref(representative_event), &normalized_odds)
+            .find_surebets_unfiltered(std::slice::from_ref(representative_event), &normalized_odds)
     }
 
     /// Параллельный fetch всех парсеров — вынесен в отдель метод
