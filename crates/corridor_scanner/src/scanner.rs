@@ -1,6 +1,7 @@
 use dashmap::DashMap;
 use parking_lot::RwLock;
 use shared::{CorridorOpportunity, Event, Odd};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::calculator::CorridorCalculator;
@@ -32,26 +33,33 @@ impl CorridorScanner {
         );
         corridors.extend(ah_corridors);
 
-        corridors.retain(|c| {
-            let key = self.corridor_key(c);
-            let mut seen = self.seen_keys.write();
-            if seen.contains(&key) {
-                false
-            } else {
-                seen.push(key.clone());
-                if seen.len() > 10000 {
-                    seen.drain(..5000);
-                }
-                true
-            }
-        });
+        let mut active_keys = HashSet::with_capacity(corridors.len());
+        let mut newly_detected = Vec::new();
 
-        for corridor in &corridors {
-            let key = self.corridor_key(corridor);
-            self.recent_corridors.insert(key, corridor.clone());
+        for corridor in corridors {
+            let key = self.corridor_key(&corridor);
+            active_keys.insert(key.clone());
+
+            // Refresh the cached price snapshot even when the corridor key was
+            // seen in an earlier cycle. Otherwise the API serves stale odds.
+            self.recent_corridors.insert(key.clone(), corridor.clone());
+
+            let mut seen = self.seen_keys.write();
+            if !seen.contains(&key) {
+                seen.push(key);
+                newly_detected.push(corridor);
+            }
+            if seen.len() > 10000 {
+                seen.drain(..5000);
+            }
         }
 
-        corridors
+        // Remove opportunities that disappeared from the latest scan so old
+        // corridors cannot remain visible indefinitely after a market closes.
+        self.recent_corridors
+            .retain(|key, _| active_keys.contains(key));
+
+        newly_detected
     }
 
     pub fn get_recent(&self, limit: usize) -> Vec<CorridorOpportunity> {
@@ -112,6 +120,49 @@ mod tests {
             line: Some(line),
             timestamp: Utc::now(),
         }
+    }
+
+    #[test]
+    fn refreshes_prices_for_previously_seen_corridors() {
+        let scanner = CorridorScanner::new(0.5);
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
+        ];
+        let first = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+        let second = vec![
+            make_odd("bk1-e1", "bk1", "Over", 2.05, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.95, 2.5),
+        ];
+
+        assert_eq!(scanner.scan(&events, &first).len(), 1);
+        assert!(scanner.scan(&events, &second).is_empty());
+
+        let cached = scanner.get_recent(10);
+        assert_eq!(cached.len(), 1);
+        assert_eq!(cached[0].odds_a, 2.05);
+        assert_eq!(cached[0].odds_b, 1.95);
+    }
+
+    #[test]
+    fn removes_corridors_that_disappear_from_the_latest_snapshot() {
+        let scanner = CorridorScanner::new(0.5);
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
+        ];
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        scanner.scan(&events, &odds);
+        assert_eq!(scanner.get_recent(10).len(), 1);
+        scanner.scan(&events, &[]);
+        assert!(scanner.get_recent(10).is_empty());
     }
 
     #[test]
