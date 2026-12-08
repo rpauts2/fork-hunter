@@ -296,9 +296,7 @@ impl SurebetCalculator {
                 "sets"
             } else if m.contains("map") || m.contains("карт") {
                 "maps"
-            } else if (m.contains("team") && m.contains("total"))
-                || m.contains("индивидуаль")
-            {
+            } else if (m.contains("team") && m.contains("total")) || m.contains("индивидуаль") {
                 "team_total"
             } else {
                 "generic"
@@ -320,10 +318,7 @@ impl SurebetCalculator {
             || m.contains("match outcome")
         {
             "1x2"
-        } else if m.contains("both teams")
-            || m.contains("btts")
-            || m.contains("обе забьют")
-        {
+        } else if m.contains("both teams") || m.contains("btts") || m.contains("обе забьют") {
             "btts"
         } else if (m.contains("even") && m.contains("odd"))
             || m.contains("чет/нечет")
@@ -389,12 +384,10 @@ impl SurebetCalculator {
             || _market_key == "handicap"
             || _market_key.starts_with("handicap_")
             || _market_key.starts_with("asian_handicap");
-        if requires_line && odds.iter().any(|odd| {
-                !odd
-                    .line
-                    .map(|line| line.is_finite())
-                    .unwrap_or(false)
-            })
+        if requires_line
+            && odds
+                .iter()
+                .any(|odd| !odd.line.map(|line| line.is_finite()).unwrap_or(false))
         {
             return Vec::new();
         }
@@ -459,7 +452,9 @@ impl SurebetCalculator {
     ) -> bool {
         let has_exact = |expected: &[&str]| {
             selections.len() == expected.len()
-                && expected.iter().all(|selection| selections.contains_key(*selection))
+                && expected
+                    .iter()
+                    .all(|selection| selections.contains_key(*selection))
         };
 
         if market_key.contains("team_total") {
@@ -468,9 +463,7 @@ impl SurebetCalculator {
 
         match market_key.split('_').next().unwrap_or(market_key) {
             "1x2" => has_exact(&["home", "draw", "away"]),
-            "winner" => {
-                has_exact(&["home", "away"]) || has_exact(&["home", "draw", "away"])
-            }
+            "winner" => has_exact(&["home", "away"]) || has_exact(&["home", "draw", "away"]),
             "total" => has_exact(&["over", "under"]),
             "handicap" | "asian" => has_exact(&["home", "away"]),
             "btts" => has_exact(&["btts_yes", "btts_no"]),
@@ -622,8 +615,8 @@ impl SurebetCalculator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::Sport;
     use shared::odds::OddsType;
+    use shared::Sport;
 
     fn event(id: &str) -> Event {
         Event {
@@ -816,7 +809,9 @@ mod tests {
         corners.market = "Total Corners".into();
         corners.line = Some(2.5);
 
-        assert!(calculator().find_surebets(&[event], &[goals, corners]).is_empty());
+        assert!(calculator()
+            .find_surebets(&[event], &[goals, corners])
+            .is_empty());
     }
 
     #[test]
@@ -843,7 +838,9 @@ mod tests {
         let mut under = odd("event-total-without-line", "book-b", "Under", 2.20);
         under.market = "Total".into();
 
-        assert!(calculator().find_surebets(&[event], &[over, under]).is_empty());
+        assert!(calculator()
+            .find_surebets(&[event], &[over, under])
+            .is_empty());
     }
 
     #[test]
