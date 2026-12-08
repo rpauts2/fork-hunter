@@ -258,13 +258,12 @@ mod tests {
 
     #[test]
     fn recognizes_russian_total_outcomes_from_odds_type() {
-        let calculator = CorridorCalculator;
         let mut events = vec![
             make_event("bk1-e1", "bk1", "Team A", "Team B"),
             make_event("bk2-e9", "bk2", "Team A", "Team B"),
         ];
         events[0].start_time = Some(Utc::now());
-        events[1].start_time = events[0].start_time;
+        events[1].start_time = events[0].start_time.clone();
         let mut over = make_odd("bk1-e1", "bk1", "ТБ", 1.90, 3.5);
         over.odds_type = OddsType::Over;
         let mut under = make_odd("bk2-e9", "bk2", "ТМ", 1.90, 2.5);
