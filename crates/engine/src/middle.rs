@@ -153,9 +153,9 @@ impl MiddleDetector {
             return None;
         }
 
-        let (over, under) = match (first.odds_type, second.odds_type) {
-            (OddsType::Over, OddsType::Under) => (first, second),
-            (OddsType::Under, OddsType::Over) => (second, first),
+        let (over, under) = match (total_side(first)?, total_side(second)?) {
+            (true, false) => (first, second),
+            (false, true) => (second, first),
             _ => return None,
         };
         let over_line = over.line?;
@@ -230,6 +230,28 @@ fn event_match_key(event: &Event) -> String {
         teams[1],
         event.is_live
     )
+}
+
+fn total_side(odd: &Odd) -> Option<bool> {
+    let selection = odd.selection.trim().to_lowercase();
+    // Explicit text wins over a possibly misclassified parser OddsType.
+    if selection.contains("under")
+        || selection.contains("меньше")
+        || selection.contains("тм")
+    {
+        return Some(false);
+    }
+    if selection.contains("over")
+        || selection.contains("больше")
+        || selection.contains("тб")
+    {
+        return Some(true);
+    }
+    match odd.odds_type {
+        OddsType::Over => Some(true),
+        OddsType::Under => Some(false),
+        _ => None,
+    }
 }
 
 fn valid_decimal_odds(odds: f64) -> bool {
@@ -366,6 +388,18 @@ mod tests {
         let mut other = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
         other.market = "Individual Team Total".to_string();
         assert!(detector.find_middles(&events, &[team_total, other]).opportunities.is_empty());
+    }
+
+    #[test]
+    fn explicit_under_selection_overrides_misclassified_odds_type() {
+        let events = vec![event()];
+        let mut first = odd("book-a", "event-1", OddsType::Over, 2.5, 2.0);
+        first.selection = "Under 2.5".to_string();
+        let second = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
+        assert!(MiddleDetector::default()
+            .find_middles(&events, &[first, second])
+            .opportunities
+            .is_empty());
     }
 
     #[test]
