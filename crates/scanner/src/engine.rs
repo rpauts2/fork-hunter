@@ -1735,8 +1735,10 @@ mod tests {
 
     #[test]
     fn event_fingerprint_does_not_cross_match_events_without_kickoff_time() {
-        let first = make_test_event("event-one", "pari");
-        let second = make_test_event("event-two", "fonbet");
+        let mut first = make_test_event("event-one", "pari");
+        first.start_time = None;
+        let mut second = make_test_event("event-two", "fonbet");
+        second.start_time = None;
 
         assert_ne!(
             GhostScanner::event_fingerprint(&first),
