@@ -133,7 +133,7 @@ impl CorridorCalculator {
 
         let left_league = normalizer.normalize_league(&left.league);
         let right_league = normalizer.normalize_league(&right.league);
-        if !left_league.is_empty() && !right_league.is_empty() && left_league != right_league {
+        if left_league.is_empty() || right_league.is_empty() || left_league != right_league {
             return false;
         }
 
@@ -300,6 +300,19 @@ mod tests {
             CorridorCalculator::find_corridors(&events, &[over, under], 0.5).len(),
             1
         );
+    }
+
+    #[test]
+    fn rejects_fixture_when_one_bookmaker_omits_the_league() {
+        let mut first = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        let second = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        first.league.clear();
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[first, second], &odds, 0.5).is_empty());
     }
 
     #[test]
