@@ -26,12 +26,9 @@ impl CorridorScanner {
         let mut corridors =
             CorridorCalculator::find_corridors(events, all_odds, self.min_corridor_size);
 
-        let ah_corridors = CorridorCalculator::find_asian_handicap_corridors(
-            events,
-            all_odds,
-            self.min_corridor_size,
-        );
-        corridors.extend(ah_corridors);
+        // Asian handicap corridors stay disabled until the shared opportunity
+        // model carries canonical team-side orientation. Pairing raw signed
+        // handicap lines without that context can emit false corridors.
 
         let mut active_keys = HashSet::with_capacity(corridors.len());
         let mut newly_detected = Vec::new();
