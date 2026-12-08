@@ -1,27 +1,31 @@
-use shared::{Event, Odd, Sport};
+use shared::{Event, Odd, OddsType};
 use std::collections::HashMap;
 
-/// Middle opportunity - когда две ставки на один матч могут дать гарантированный профит
-/// при определенных исходах (например, Ф1(-1.5) и Ф2(+2.5) в баскетболе)
+/// A middle is a pair of opposing total bets whose lines leave an interval
+/// where both bets win. Probability-based EV is intentionally not fabricated:
+/// expected_value and confidence_score stay zero until a calibrated model exists.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MiddleOpportunity {
     pub event_id: String,
-    pub sport: Sport,
+    pub sport: shared::Sport,
     pub bookmaker_a: String,
     pub bookmaker_b: String,
     pub market_a: String,
     pub market_b: String,
     pub odds_a: f64,
     pub odds_b: f64,
-    pub win_win_scenario: Option<String>, // Описание сценария где обе ставки выигрывают
-    pub loss_win_scenario: Option<String>, // Описание сценария где одна проигрывает, вторая выигрывает
+    pub win_win_scenario: Option<String>,
+    pub loss_win_scenario: Option<String>,
+    /// Net profit in the both-win interval, using a 1,000-unit combined stake.
     pub max_profit: f64,
+    /// Worst net result outside the both-win interval, using the same stakes.
     pub max_loss: f64,
+    /// Not estimated without a calibrated outcome-probability model.
     pub expected_value: f64,
-    pub confidence_score: f64, // 0.0 - 1.0
+    /// Not estimated without a calibrated outcome-probability model.
+    pub confidence_score: f64,
 }
 
-/// Результат поиска middles
 #[derive(Debug, Clone)]
 pub struct MiddleSearchResult {
     pub opportunities: Vec<MiddleOpportunity>,
@@ -38,8 +42,8 @@ pub struct MiddleDetector {
 impl Default for MiddleDetector {
     fn default() -> Self {
         Self {
-            min_profit_threshold: 0.02, // 2% минимум
-            max_loss_threshold: 0.5,    // максимум 50% потери
+            min_profit_threshold: 0.02,
+            max_loss_threshold: 0.5,
         }
     }
 }
@@ -47,232 +51,244 @@ impl Default for MiddleDetector {
 impl MiddleDetector {
     pub fn new(min_profit_threshold: f64, max_loss_threshold: f64) -> Self {
         Self {
-            min_profit_threshold,
-            max_loss_threshold,
+            min_profit_threshold: min_profit_threshold.max(0.0),
+            max_loss_threshold: max_loss_threshold.max(0.0),
         }
     }
 
-    /// Ищет middle opportunities между двумя наборами odds
+    /// Finds conservative total middles for odds attached to the supplied event IDs.
+    /// Handicap middles are withheld because the shared model does not yet encode
+    /// canonical team-side orientation and settlement/push rules.
     pub fn find_middles(&self, events: &[Event], odds: &[Odd]) -> MiddleSearchResult {
         let start_time = std::time::Instant::now();
-        let mut opportunities = Vec::new();
-
-        // Группируем odds по событиям
-        let mut odds_by_event: HashMap<String, Vec<&Odd>> = HashMap::new();
+        let mut odds_by_event: HashMap<&str, Vec<&Odd>> = HashMap::new();
         for odd in odds {
-            odds_by_event
-                .entry(odd.event_id.clone())
-                .or_default()
-                .push(odd);
+            odds_by_event.entry(&odd.event_id).or_default().push(odd);
         }
 
+        let mut opportunities = Vec::new();
         for event in events {
-            if let Some(event_odds) = odds_by_event.get(&event.id) {
-                let event_middles = self.find_event_middles(event, event_odds);
-                opportunities.extend(event_middles);
+            if let Some(event_odds) = odds_by_event.get(event.id.as_str()) {
+                opportunities.extend(self.find_event_total_middles(event, event_odds));
             }
         }
 
-        let search_time = start_time.elapsed().as_millis() as u64;
-
-        let found_middles = opportunities.len();
         MiddleSearchResult {
+            found_middles: opportunities.len(),
             opportunities,
             searched_events: events.len(),
-            found_middles,
-            search_time_ms: search_time,
+            search_time_ms: start_time.elapsed().as_millis() as u64,
         }
     }
 
-    /// Ищет middles для одного события
-    fn find_event_middles(&self, event: &Event, odds: &[&Odd]) -> Vec<MiddleOpportunity> {
+    fn find_event_total_middles(&self, event: &Event, odds: &[&Odd]) -> Vec<MiddleOpportunity> {
         let mut opportunities = Vec::new();
-
-        // Группируем по рынкам
-        let mut odds_by_market: HashMap<String, Vec<&Odd>> = HashMap::new();
-        for odd in odds {
-            odds_by_market
-                .entry(odd.market.clone())
-                .or_default()
-                .push(odd);
-        }
-
-        // Ищем middles между разными рынками
-        let markets: Vec<String> = odds_by_market.keys().cloned().collect();
-        for i in 0..markets.len() {
-            for j in (i + 1)..markets.len() {
-                let market_a = &markets[i];
-                let market_b = &markets[j];
-
-                if let (Some(odds_a), Some(odds_b)) =
-                    (odds_by_market.get(market_a), odds_by_market.get(market_b))
-                {
-                    let market_middles =
-                        self.find_market_middles(event, market_a, odds_a, market_b, odds_b);
-                    opportunities.extend(market_middles);
+        for (index, first) in odds.iter().enumerate() {
+            for second in odds.iter().skip(index + 1) {
+                if let Some(middle) = self.analyze_total_pair(event, first, second) {
+                    opportunities.push(middle);
                 }
             }
         }
-
         opportunities
     }
 
-    /// Ищет middles между двумя конкретными рынками
-    fn find_market_middles(
+    fn analyze_total_pair(
         &self,
         event: &Event,
-        market_a: &str,
-        odds_a: &[&Odd],
-        market_b: &str,
-        odds_b: &[&Odd],
-    ) -> Vec<MiddleOpportunity> {
-        let mut opportunities = Vec::new();
-
-        // Проверяем handicaps и totals - основные кандидаты на middles
-        if self.is_handicap_market(market_a) && self.is_handicap_market(market_b) {
-            opportunities
-                .extend(self.find_handicap_middles(event, market_a, odds_a, market_b, odds_b));
-        }
-
-        if self.is_total_market(market_a) && self.is_total_market(market_b) {
-            opportunities
-                .extend(self.find_total_middles(event, market_a, odds_a, market_b, odds_b));
-        }
-
-        opportunities
-    }
-
-    /// Ищет middles между двумя handicap рынками
-    fn find_handicap_middles(
-        &self,
-        event: &Event,
-        market_a: &str,
-        odds_a: &[&Odd],
-        market_b: &str,
-        odds_b: &[&Odd],
-    ) -> Vec<MiddleOpportunity> {
-        let mut opportunities = Vec::new();
-
-        // Извлекаем handicap values
-        let handicap_a = self.extract_handicap_value(market_a);
-        let handicap_b = self.extract_handicap_value(market_b);
-
-        if handicap_a.is_none() || handicap_b.is_none() {
-            return opportunities;
-        }
-
-        let ha = handicap_a.unwrap();
-        let hb = handicap_b.unwrap();
-
-        // Проверяем возможность middle
-        if (ha - hb).abs() <= 1.0 {
-            // handicaps близки
-            // Ищем пересекающиеся исходы
-            for odd_a in odds_a {
-                for odd_b in odds_b {
-                    let middle = self.analyze_handicap_middle(event, odd_a, odd_b, ha, hb);
-                    if let Some(middle) = middle {
-                        opportunities.push(middle);
-                    }
-                }
-            }
-        }
-
-        opportunities
-    }
-
-    /// Анализирует конкретную пару handicap ставок на middle
-    fn analyze_handicap_middle(
-        &self,
-        event: &Event,
-        odd_a: &Odd,
-        odd_b: &Odd,
-        _handicap_a: f64,
-        _handicap_b: f64,
+        first: &Odd,
+        second: &Odd,
     ) -> Option<MiddleOpportunity> {
-        // Упрощенная логика для тестирования
-        let stake = 1000.0;
-        let profit = (stake / odd_a.odds + stake / odd_b.odds - 2.0) * stake;
-
-        if profit > self.min_profit_threshold * stake {
-            Some(MiddleOpportunity {
-                event_id: event.id.clone(),
-                sport: event.sport,
-                bookmaker_a: odd_a.bookmaker_slug.clone(),
-                bookmaker_b: odd_b.bookmaker_slug.clone(),
-                market_a: odd_a.market.clone(),
-                market_b: odd_b.market.clone(),
-                odds_a: odd_a.odds,
-                odds_b: odd_b.odds,
-                win_win_scenario: Some("Win-win scenario".to_string()),
-                loss_win_scenario: Some("Loss-win scenario".to_string()),
-                max_profit: profit,
-                max_loss: -stake,
-                expected_value: profit * 0.5,
-                confidence_score: 0.7,
-            })
-        } else {
-            None
+        if first.bookmaker_slug.eq_ignore_ascii_case(&second.bookmaker_slug)
+            || !valid_decimal_odds(first.odds)
+            || !valid_decimal_odds(second.odds)
+            || !same_total_market(&first.market, &second.market)
+        {
+            return None;
         }
-    }
 
-    /// Ищет middles между total рынками
-    fn find_total_middles(
-        &self,
-        _event: &Event,
-        _market_a: &str,
-        _odds_a: &[&Odd],
-        _market_b: &str,
-        _odds_b: &[&Odd],
-    ) -> Vec<MiddleOpportunity> {
-        // Аналогичная логика для totals
-        vec![] // Заглушка - реализовать позже
-    }
-
-    /// Вспомогательные методы
-    fn is_handicap_market(&self, market: &str) -> bool {
-        market.to_lowercase().contains("handicap")
-            || market.to_lowercase().contains("фора")
-            || market.to_lowercase().contains("asian handicap")
-    }
-
-    fn is_total_market(&self, market: &str) -> bool {
-        market.to_lowercase().contains("total")
-            || market.to_lowercase().contains("тотал")
-            || market.to_lowercase().contains("over")
-            || market.to_lowercase().contains("under")
-    }
-
-    fn extract_handicap_value(&self, market: &str) -> Option<f64> {
-        // Пример: "Handicap (-1.5)" -> -1.5
-        let re = regex::Regex::new(r"[-+]?(\d+(?:\.\d+)?)").ok()?;
-        re.captures(market)
-            .and_then(|cap| cap.get(1))
-            .and_then(|m| m.as_str().parse::<f64>().ok())
-            .map(|v| if market.contains('-') { -v } else { v })
-    }
-
-    fn calculate_profit_scenarios(
-        &self,
-        odd_a: &Odd,
-        odd_b: &Odd,
-        ha: f64,
-        hb: f64,
-    ) -> ProfitScenarios {
-        // Упрощенная математика middles
-        // В реальности нужна сложная модель вероятностей
-
-        ProfitScenarios {
-            max_profit: 500.0,     // Заглушка
-            max_loss: -200.0,      // Заглушка
-            expected_value: 150.0, // Заглушка
+        let (over, under) = match (first.odds_type, second.odds_type) {
+            (OddsType::Over, OddsType::Under) => (first, second),
+            (OddsType::Under, OddsType::Over) => (second, first),
+            _ => return None,
+        };
+        let over_line = over.line?;
+        let under_line = under.line?;
+        if !valid_half_line(over_line)
+            || !valid_half_line(under_line)
+            || over_line >= under_line
+        {
+            return None;
         }
+
+        const TOTAL_STAKE: f64 = 1_000.0;
+        // Equalize the two single-win payouts, minimizing the worst outside loss.
+        let stake_over = TOTAL_STAKE * under.odds / (over.odds + under.odds);
+        let stake_under = TOTAL_STAKE * over.odds / (over.odds + under.odds);
+        let outside_return = stake_over * over.odds;
+        let outside_net = outside_return - TOTAL_STAKE;
+        let both_win_net = stake_over * over.odds + stake_under * under.odds - TOTAL_STAKE;
+        let max_loss = outside_net.min(0.0);
+        let profit_ratio = both_win_net / TOTAL_STAKE;
+        let loss_ratio = -max_loss / TOTAL_STAKE;
+
+        if !both_win_net.is_finite()
+            || !max_loss.is_finite()
+            || profit_ratio < self.min_profit_threshold
+            || loss_ratio > self.max_loss_threshold
+        {
+            return None;
+        }
+
+        Some(MiddleOpportunity {
+            event_id: event.id.clone(),
+            sport: event.sport,
+            bookmaker_a: over.bookmaker_slug.clone(),
+            bookmaker_b: under.bookmaker_slug.clone(),
+            market_a: over.market.clone(),
+            market_b: under.market.clone(),
+            odds_a: over.odds,
+            odds_b: under.odds,
+            win_win_scenario: Some(format!(
+                "Тотал больше {over_line} и меньше {under_line}: обе ставки выигрывают"
+            )),
+            loss_win_scenario: Some(format!(
+                "За пределами интервала одна ставка проигрывает; худший результат {max_loss:.2} при общем stake 1000"
+            )),
+            max_profit: both_win_net,
+            max_loss,
+            expected_value: 0.0,
+            confidence_score: 0.0,
+        })
     }
 }
 
-#[derive(Debug)]
-struct ProfitScenarios {
-    max_profit: f64,
-    max_loss: f64,
-    expected_value: f64,
+fn valid_decimal_odds(odds: f64) -> bool {
+    odds.is_finite() && odds > 1.0
+}
+
+fn valid_half_line(line: f64) -> bool {
+    line.is_finite() && line >= 0.0 && ((line * 2.0) - (line * 2.0).round()).abs() < 1e-8
+}
+
+fn same_total_market(first: &str, second: &str) -> bool {
+    let normalize = |market: &str| {
+        market
+            .trim()
+            .to_lowercase()
+            .replace(['_', '-'], " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let first = normalize(first);
+    let second = normalize(second);
+    !first.is_empty()
+        && first == second
+        && (first.contains("total") || first.contains("тотал"))
+        && !first.contains("individual")
+        && !first.contains("team")
+        && !first.contains("команд")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+    use shared::Sport;
+    use std::collections::HashMap;
+
+    fn event() -> Event {
+        Event {
+            id: "event-1".to_string(),
+            sport: Sport::Football,
+            league: "League".to_string(),
+            home_team: "Home".to_string(),
+            away_team: "Away".to_string(),
+            start_time: Some(Utc::now()),
+            is_live: false,
+            bookmaker_slug: "book-a".to_string(),
+            raw_url: None,
+            extra: HashMap::new(),
+        }
+    }
+
+    fn odd(bookmaker: &str, side: OddsType, line: f64, odds: f64) -> Odd {
+        Odd {
+            id: format!("{bookmaker}-{line}-{side:?}"),
+            event_id: "event-1".to_string(),
+            bookmaker_slug: bookmaker.to_string(),
+            market: "Total Goals".to_string(),
+            selection: format!("{side:?}"),
+            odds,
+            odds_type: side,
+            line: Some(line),
+            timestamp: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn finds_total_middle_and_calculates_real_payoff_bounds() {
+        let events = vec![event()];
+        let odds = vec![
+            odd("book-a", OddsType::Over, 2.5, 2.0),
+            odd("book-b", OddsType::Under, 3.5, 2.0),
+        ];
+        let result = MiddleDetector::default().find_middles(&events, &odds);
+        assert_eq!(result.found_middles, 1);
+        let middle = &result.opportunities[0];
+        assert!((middle.max_profit - 1_000.0).abs() < 1e-8);
+        assert!((middle.max_loss - 0.0).abs() < 1e-8);
+        assert_eq!(middle.expected_value, 0.0);
+        assert_eq!(middle.confidence_score, 0.0);
+    }
+
+    #[test]
+    fn rejects_reversed_or_equal_total_lines() {
+        let events = vec![event()];
+        let reversed = vec![
+            odd("book-a", OddsType::Over, 3.5, 2.0),
+            odd("book-b", OddsType::Under, 2.5, 2.0),
+        ];
+        let equal = vec![
+            odd("book-a", OddsType::Over, 2.5, 2.0),
+            odd("book-b", OddsType::Under, 2.5, 2.0),
+        ];
+        let detector = MiddleDetector::default();
+        assert!(detector.find_middles(&events, &reversed).opportunities.is_empty());
+        assert!(detector.find_middles(&events, &equal).opportunities.is_empty());
+    }
+
+    #[test]
+    fn rejects_same_bookmaker_invalid_odds_and_team_totals() {
+        let events = vec![event()];
+        let detector = MiddleDetector::default();
+        let same_book = vec![
+            odd("book-a", OddsType::Over, 2.5, 2.0),
+            odd("book-a", OddsType::Under, 3.5, 2.0),
+        ];
+        assert!(detector.find_middles(&events, &same_book).opportunities.is_empty());
+
+        let invalid = vec![
+            odd("book-a", OddsType::Over, 2.5, 1.0),
+            odd("book-b", OddsType::Under, 3.5, 2.0),
+        ];
+        assert!(detector.find_middles(&events, &invalid).opportunities.is_empty());
+
+        let mut team_total = odd("book-a", OddsType::Over, 2.5, 2.0);
+        team_total.market = "Individual Team Total".to_string();
+        let mut other = odd("book-b", OddsType::Under, 3.5, 2.0);
+        other.market = "Individual Team Total".to_string();
+        assert!(detector.find_middles(&events, &[team_total, other]).opportunities.is_empty());
+    }
+
+    #[test]
+    fn rejects_quarter_lines_until_split_settlement_is_supported() {
+        let events = vec![event()];
+        let odds = vec![
+            odd("book-a", OddsType::Over, 2.25, 2.0),
+            odd("book-b", OddsType::Under, 3.25, 2.0),
+        ];
+        assert!(MiddleDetector::default().find_middles(&events, &odds).opportunities.is_empty());
+    }
 }
