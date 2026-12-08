@@ -259,16 +259,43 @@ impl SurebetCalculator {
 
     /// Normalize market names while keeping different totals/handicap lines apart.
     fn normalize_market_key(&self, market: &str, line: Option<f64>) -> String {
-        let m = market.to_lowercase();
+        let m = market.trim().to_lowercase();
         let base = if m.contains("over")
             || m.contains("under")
             || m.contains("тб")
             || m.contains("тм")
             || m.contains("total")
         {
-            "total"
+            let scope = if m.contains("corner") || m.contains("углов") {
+                "corners"
+            } else if m.contains("card") || m.contains("карточ") {
+                "cards"
+            } else if m.contains("goal") || m.contains("гол") {
+                "goals"
+            } else if m.contains("point") || m.contains("очк") {
+                "points"
+            } else if m.contains("game") || m.contains("гейм") {
+                "games"
+            } else if m.contains("set") || m.contains("сет") {
+                "sets"
+            } else if m.contains("map") || m.contains("карт") {
+                "maps"
+            } else if m.contains("team total") || m.contains("индивидуаль") {
+                "team_total"
+            } else {
+                "generic"
+            };
+            return match line {
+                Some(value) if value.is_finite() => format!("total_{scope}_{value:.2}"),
+                Some(_) => format!("total_{scope}_invalid_line"),
+                None => format!("total_{scope}"),
+            };
         } else if m.contains("handicap") || m.contains("фора") || m.contains("asian") {
-            "handicap"
+            if m.contains("asian") || m.contains("азиат") {
+                "asian_handicap"
+            } else {
+                "handicap"
+            }
         } else if m.contains("1x2")
             || m.contains("match result")
             || m.contains("full time result")
@@ -421,7 +448,7 @@ impl SurebetCalculator {
                 has_exact(&["home", "away"]) || has_exact(&["home", "draw", "away"])
             }
             "total" => has_exact(&["over", "under"]),
-            "handicap" => has_exact(&["home", "away"]),
+            "handicap" | "asian" => has_exact(&["home", "away"]),
             "btts" => has_exact(&["btts_yes", "btts_no"]),
             "even" | "even_odd" => has_exact(&["even", "odd"]),
             _ => false,
@@ -724,6 +751,19 @@ mod tests {
         calc.mark_seen(&first);
 
         assert!(!calc.is_seen(&second));
+    }
+
+    #[test]
+    fn does_not_combine_total_goals_with_total_corners() {
+        let event = event("event-mixed-total-markets");
+        let mut goals = odd("event-mixed-total-markets", "book-a", "Over", 2.20);
+        goals.market = "Total Goals".into();
+        goals.line = Some(2.5);
+        let mut corners = odd("event-mixed-total-markets", "book-b", "Under", 2.20);
+        corners.market = "Total Corners".into();
+        corners.line = Some(2.5);
+
+        assert!(calculator().find_surebets(&[event], &[goals, corners]).is_empty());
     }
 
     #[test]
