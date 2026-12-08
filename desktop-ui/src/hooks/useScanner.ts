@@ -296,7 +296,9 @@ export function useScanner() {
 
       setBookmakers(normalizeBookmakersPayload(bookmakersData))
 
-      setCorridors(unwrapCollection(corridorsData, 'corridors').map(mapCorridor))
+      if (corridorsData !== null) {
+        setCorridors(unwrapCollection(corridorsData, 'corridors').map(mapCorridor))
+      }
 
       if (expressForksData) {
         setExpressForks(expressForksData)
