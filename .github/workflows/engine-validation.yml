@@ -37,4 +37,4 @@ jobs:
       - name: Run shared and engine tests
         run: cargo test -p shared -p engine -p corridor_scanner -p scanner --all-targets --features auto_betting/test-no-browser-download
       - name: Check formatting of changed core files
-        run: rustfmt --check --edition 2021 crates/engine/src/calculator.rs crates/engine/src/corridor.rs crates/engine/src/verifier.rs crates/shared/src/config.rs crates/corridor_scanner/src/calculator.rs crates/corridor_scanner/src/scanner.rs crates/scanner/src/engine.rs
+        run: rustfmt --check --edition 2021 crates/engine/src/calculator.rs crates/engine/src/corridor.rs crates/engine/src/verifier.rs crates/engine/src/value.rs crates/shared/src/config.rs crates/corridor_scanner/src/calculator.rs crates/corridor_scanner/src/scanner.rs crates/scanner/src/engine.rs
