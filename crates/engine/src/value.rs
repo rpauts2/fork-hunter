@@ -446,7 +446,7 @@ mod tests {
             league: league.into(),
             home_team: home_team.into(),
             away_team: away_team.into(),
-            start_time: None,
+            start_time: Some(Utc::now()),
             is_live: false,
             bookmaker_slug: bookmaker_slug.into(),
             raw_url: None,
@@ -510,6 +510,60 @@ mod tests {
         let values = detector.detect_values(&events, &odds);
 
         assert!(values.is_empty());
+    }
+
+    #[test]
+    fn does_not_mix_same_fixture_across_different_dates() {
+        let detector = ValueDetector::new(5.0);
+        let mut first = make_event_with_details(
+            "first-event",
+            "book-a",
+            "Premier League",
+            "Arsenal",
+            "Chelsea",
+        );
+        first.start_time = Some(Utc::now());
+        let mut next_day = make_event_with_details(
+            "next-day-event",
+            "book-b",
+            "Premier League",
+            "Arsenal",
+            "Chelsea",
+        );
+        next_day.start_time = Some(Utc::now() + chrono::Duration::days(1));
+        let odds = vec![
+            make_odd("first-event", "book-a", "1", 2.50),
+            make_odd("next-day-event", "book-b", "1", 1.20),
+        ];
+
+        assert!(detector.detect_values(&[first, next_day], &odds).is_empty());
+    }
+
+    #[test]
+    fn does_not_cross_match_fixtures_without_kickoff_time() {
+        let detector = ValueDetector::new(5.0);
+        let mut first = make_event_with_details(
+            "first-event",
+            "book-a",
+            "Premier League",
+            "Arsenal",
+            "Chelsea",
+        );
+        first.start_time = None;
+        let mut second = make_event_with_details(
+            "second-event",
+            "book-b",
+            "Premier League",
+            "Arsenal",
+            "Chelsea",
+        );
+        second.start_time = None;
+        let odds = vec![
+            make_odd("first-event", "book-a", "1", 2.50),
+            make_odd("second-event", "book-b", "1", 1.20),
+        ];
+
+        assert!(detector.detect_values(&[first, second], &odds).is_empty());
     }
 
     #[test]
