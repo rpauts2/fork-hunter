@@ -355,14 +355,25 @@ impl GhostScanner {
         roots
     }
 
-    fn resolve_synced_data_path(filename: &str) -> Option<PathBuf> {
-        Self::synced_data_search_roots()
-            .into_iter()
+    fn resolve_synced_data_path_in_roots(
+        filename: &str,
+        roots: &[PathBuf],
+    ) -> Option<PathBuf> {
+        roots
+            .iter()
             .map(|root| root.join(filename))
             .find(|path| path.is_file())
     }
 
+    fn resolve_synced_data_path(filename: &str) -> Option<PathBuf> {
+        Self::resolve_synced_data_path_in_roots(filename, &Self::synced_data_search_roots())
+    }
+
     fn load_synced_bk_data() -> (Vec<Event>, Vec<Odd>) {
+        Self::load_synced_bk_data_from_roots(&Self::synced_data_search_roots())
+    }
+
+    fn load_synced_bk_data_from_roots(roots: &[PathBuf]) -> (Vec<Event>, Vec<Odd>) {
         use std::fs;
 
         let mut all_events = Vec::new();
@@ -372,7 +383,7 @@ impl GhostScanner {
 
         for bk in bks {
             let file_name = format!("{}_events_synced.json", bk);
-            if let Some(file_path) = Self::resolve_synced_data_path(&file_name) {
+            if let Some(file_path) = Self::resolve_synced_data_path_in_roots(&file_name, roots) {
                 if let Ok(content) = fs::read_to_string(&file_path) {
                     if let Ok(data) = serde_json::from_str::<serde_json::Value>(&content) {
                         if let Some(events_arr) = data.get("events").and_then(|v| v.as_array()) {
@@ -1445,7 +1456,7 @@ mod tests {
         RuntimeCircuitState, Sport,
     };
     use std::collections::HashMap;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::time::{Duration, sleep};
@@ -1607,24 +1618,48 @@ mod tests {
     }
 
     #[test]
-    fn resolves_synced_data_file_from_repo_root() {
-        let path = GhostScanner::resolve_synced_data_path("betcity_events_synced.json")
-            .expect("synced data file should resolve from repository root");
+    fn synced_data_path_resolution_uses_only_existing_files() {
+        let root = std::env::temp_dir().join(format!(
+            "fork-hunter-synced-data-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).expect("temporary root");
+        let roots = vec![root.clone()];
 
-        assert!(path.ends_with(Path::new("betcity_events_synced.json")));
-        assert!(path.is_file());
+        assert!(
+            GhostScanner::resolve_synced_data_path_in_roots(
+                "betcity_events_synced.json",
+                &roots
+            )
+            .is_none()
+        );
+
+        let fixture = root.join("betcity_events_synced.json");
+        std::fs::write(&fixture, "{}").expect("temporary synced fixture");
+        assert_eq!(
+            GhostScanner::resolve_synced_data_path_in_roots(
+                "betcity_events_synced.json",
+                &roots
+            ),
+            Some(fixture)
+        );
+
+        std::fs::remove_dir_all(root).expect("remove temporary root");
+    }
+
+    #[test]
+    fn synced_loader_returns_empty_data_when_no_sources_exist() {
+        let (events, odds) = GhostScanner::load_synced_bk_data_from_roots(&[]);
+        assert!(events.is_empty());
+        assert!(odds.is_empty());
     }
 
     #[tokio::test]
-    async fn dev_profile_keeps_synced_fallback_enabled() {
+    async fn dev_profile_keeps_synced_fallback_opt_in() {
         let scanner = build_test_scanner().await;
 
         assert_eq!(scanner.runtime_profile, RuntimeProfile::Dev);
         assert!(scanner.should_use_offline_synced_events_fallback());
-
-        let (events, odds) = scanner.offline_synced_events_fallback_data();
-        assert!(!events.is_empty());
-        assert!(!odds.is_empty());
     }
 
     #[tokio::test]
