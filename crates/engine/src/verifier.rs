@@ -312,12 +312,10 @@ mod tests {
 
         assert!(!result.verified);
         assert_eq!(result.profit_after, None);
-        assert!(
-            result
-                .changed_legs
-                .iter()
-                .any(|entry| entry.contains("no longer form"))
-        );
+        assert!(result
+            .changed_legs
+            .iter()
+            .any(|entry| entry.contains("no longer form")));
     }
 
     #[tokio::test]
@@ -420,12 +418,10 @@ mod tests {
         let result = verifier.verify_surebet(&surebet, &all_odds).await;
 
         assert!(!result.verified);
-        assert!(
-            result
-                .changed_legs
-                .iter()
-                .any(|entry| entry.contains("stale"))
-        );
+        assert!(result
+            .changed_legs
+            .iter()
+            .any(|entry| entry.contains("stale")));
     }
 
     #[tokio::test]
