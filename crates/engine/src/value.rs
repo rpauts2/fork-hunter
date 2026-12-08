@@ -369,15 +369,25 @@ impl ValueDetector {
         event_fingerprints: &HashMap<String, String>,
     ) -> Option<String> {
         let event_fingerprint = event_fingerprints.get(&odd.event_id)?;
+        let market = odd.market.trim().to_lowercase();
+        let requires_line = market.contains("total")
+            || market.contains("тотал")
+            || market.contains("over")
+            || market.contains("under")
+            || market.contains("handicap")
+            || market.contains("фора")
+            || market.contains("тб")
+            || market.contains("тм");
         let line = match odd.line {
             Some(line) if line.is_finite() => format!("{line:.2}"),
             Some(_) => return None,
+            None if requires_line => return None,
             None => "none".into(),
         };
         Some(format!(
             "{}|{}|{}|{}",
             event_fingerprint,
-            odd.market.trim().to_lowercase(),
+            market,
             odd.selection.trim().to_lowercase(),
             line
         ))
