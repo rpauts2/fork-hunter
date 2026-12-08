@@ -413,7 +413,7 @@ impl ValueDetector {
                 shared::odds::OddsType::BothTeamsScoreNo => "btts_no".into(),
                 shared::odds::OddsType::Even => "even".into(),
                 shared::odds::OddsType::Odd => "odd".into(),
-                _ => raw,
+                _ => raw.clone(),
             },
         }
     }
