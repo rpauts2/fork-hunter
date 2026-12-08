@@ -12,7 +12,7 @@ Thresholds are bookmaker-calibrated by the diagnostics suite. The repeat 16-book
 |---|---|---|
 | Passed volume + structural checks | Baltbet, Betcity, Leon, Olimp, SportBet, Zenit | 6/16 |
 | Near threshold; still failing | Bet24, Bettery, Fonbet, Marathon, Pari, Winline | Real events and odds returned, but at least one configured live/prematch minimum was missed |
-| Passed after partial-feed recovery | Baltbet | Successful first-party groups are retained when sibling groups return 503, with lower request fan-out and bounded retries. Repeat sample: 180 live and 3,009 prematch events with odds |\n| Source unavailable / server failure | BetBoom, Bet-M, Liga Stavok, MelBet | BetBoom/Liga Stavok were stopped by QRATOR; Bet-M and MelBet returned HTTP 403 from the GitHub Actions region |
+| Source unavailable / server failure | BetBoom, Bet-M, Liga Stavok, MelBet | BetBoom/Liga Stavok were stopped by QRATOR; Bet-M and MelBet returned HTTP 403 from the GitHub Actions region |
 | Separate Tennisi probe | Tennisi | 0 actionable priced events; several configured sports had no discovered category IDs |
 
 The MelBet implementation was improved on this branch by removing the artificial five-sport discovery cap and raising the event retrieval cap and request budgets. Baltbet now uses lower concurrent fan-out, bounded retries for transient 5xx/429 responses, and retains successfully fetched groups rather than discarding the whole prematch feed. The current CI region still returns HTTP 403 for all tested official MelBet routes, so this code change cannot be credited with a runtime coverage gain until it is tested from a permitted network region.
@@ -30,4 +30,4 @@ Every report still declares `quote_timestamp_basis=parser_ingestion_timestamp_on
 
 ## Handoff to core engine
 
-The parser layer can now be treated as a **scan-only integration baseline**, not a finished production feed fleet. Continue the core engine work against validated event/odds contracts. Keep the six near-threshold parsers and five unavailable parsers in the parser backlog; do not silently mark them ready. Re-run the full audit after source access or feed logic changes.
+The parser layer can now be treated as a **scan-only integration baseline**, not a finished production feed fleet. Continue the core engine work against validated event/odds contracts. Keep the six near-threshold parsers and four source-blocked parsers in the parser backlog; do not silently mark them ready. Re-run the full audit after source access or feed logic changes.
