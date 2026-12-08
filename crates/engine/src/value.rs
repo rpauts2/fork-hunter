@@ -75,12 +75,22 @@ impl ValueDetector {
         let market_averages = self.calculate_market_averages(all_odds, &event_fingerprints);
 
         for odd in all_odds {
+            if !odd.odds.is_finite() || odd.odds <= 1.0 {
+                continue;
+            }
             let Some(key) = self.market_scope_key(odd, &event_fingerprints) else {
                 continue;
             };
+            let Some(reference_odds) = Self::peer_reference_odds(
+                &market_averages,
+                &key,
+                &odd.bookmaker_slug,
+            ) else {
+                continue;
+            };
 
-            if let Some(&avg_odds) = market_averages.get(&key) {
-                let analysis = self.analyze_fair_probability(odd.odds, avg_odds);
+            {
+                let analysis = self.analyze_fair_probability(odd.odds, reference_odds);
 
                 if analysis.is_value {
                     let event = events.iter().find(|e| e.id == odd.event_id);
@@ -248,12 +258,22 @@ impl ValueDetector {
         let mut results = Vec::new();
 
         for odd in all_odds {
+            if !odd.odds.is_finite() || odd.odds <= 1.0 {
+                continue;
+            }
             let Some(key) = self.market_scope_key(odd, &event_fingerprints) else {
                 continue;
             };
+            let Some(reference_odds) = Self::peer_reference_odds(
+                &market_averages,
+                &key,
+                &odd.bookmaker_slug,
+            ) else {
+                continue;
+            };
 
-            if let Some(&avg_odds) = market_averages.get(&key) {
-                let analysis = self.analyze_fair_probability(odd.odds, avg_odds);
+            {
+                let analysis = self.analyze_fair_probability(odd.odds, reference_odds);
 
                 if analysis.is_value {
                     let event = events.iter().find(|e| e.id == odd.event_id);
@@ -284,23 +304,50 @@ impl ValueDetector {
         &self,
         all_odds: &[Odd],
         event_fingerprints: &HashMap<String, String>,
-    ) -> HashMap<String, f64> {
-        let mut groups: HashMap<String, Vec<f64>> = HashMap::new();
+    ) -> HashMap<String, HashMap<String, f64>> {
+        let mut groups: HashMap<String, HashMap<String, f64>> = HashMap::new();
 
         for odd in all_odds {
+            if !odd.odds.is_finite() || odd.odds <= 1.0 || odd.bookmaker_slug.trim().is_empty() {
+                continue;
+            }
             let Some(key) = self.market_scope_key(odd, event_fingerprints) else {
                 continue;
             };
-            groups.entry(key).or_default().push(odd.odds);
+            let prices = groups.entry(key).or_default();
+            let bookmaker = odd.bookmaker_slug.trim().to_lowercase();
+            prices
+                .entry(bookmaker)
+                .and_modify(|best| *best = best.max(odd.odds))
+                .or_insert(odd.odds);
         }
 
         groups
-            .into_iter()
-            .map(|(key, odds)| {
-                let avg = odds.iter().sum::<f64>() / odds.len() as f64;
-                (key, avg)
-            })
-            .collect()
+    }
+
+    fn peer_reference_odds(
+        market_prices: &HashMap<String, HashMap<String, f64>>,
+        key: &str,
+        bookmaker: &str,
+    ) -> Option<f64> {
+        let bookmaker = bookmaker.trim().to_lowercase();
+        let mut peer_prices: Vec<f64> = market_prices
+            .get(key)?
+            .iter()
+            .filter(|(peer, _)| **peer != bookmaker)
+            .map(|(_, odds)| *odds)
+            .collect();
+
+        if peer_prices.is_empty() {
+            return None;
+        }
+        peer_prices.sort_by(f64::total_cmp);
+        let middle = peer_prices.len() / 2;
+        Some(if peer_prices.len() % 2 == 0 {
+            (peer_prices[middle - 1] + peer_prices[middle]) / 2.0
+        } else {
+            peer_prices[middle]
+        })
     }
 
     fn build_event_fingerprints(&self, events: &[Event]) -> HashMap<String, String> {
@@ -316,14 +363,17 @@ impl ValueDetector {
         event_fingerprints: &HashMap<String, String>,
     ) -> Option<String> {
         let event_fingerprint = event_fingerprints.get(&odd.event_id)?;
+        let line = match odd.line {
+            Some(line) if line.is_finite() => format!("{line:.2}"),
+            Some(_) => return None,
+            None => "none".into(),
+        };
         Some(format!(
             "{}|{}|{}|{}",
             event_fingerprint,
-            odd.market,
-            odd.selection,
-            odd.line
-                .map(|line| line.to_string())
-                .unwrap_or_else(|| "none".into())
+            odd.market.trim().to_lowercase(),
+            odd.selection.trim().to_lowercase(),
+            line
         ))
     }
 
@@ -332,7 +382,14 @@ impl ValueDetector {
         let norm_event = norm.normalize_event(event.clone());
         let home = Self::normalize_team_name(&norm_event.home_team);
         let away = Self::normalize_team_name(&norm_event.away_team);
-        let league = norm_event.league.to_lowercase().replace(' ', "");
+        let league = norm.normalize_league(&norm_event.league).to_lowercase();
+        let (match_date, bookmaker_scope) = match norm_event.start_time {
+            Some(time) => (time.date_naive().to_string(), "cross-bookmaker".to_string()),
+            None => (
+                "unknown-date".to_string(),
+                format!("unknown-kickoff:{}", norm_event.bookmaker_slug.to_lowercase()),
+            ),
+        };
 
         let (first, second) = if home < away {
             (home, away)
@@ -340,7 +397,10 @@ impl ValueDetector {
             (away, home)
         };
 
-        format!("{:?}|{}|{}|{}", event.sport, league, first, second)
+        format!(
+            "{:?}|{}|{}|{}|{}|{}|{}",
+            event.sport, league, match_date, norm_event.is_live, first, second, bookmaker_scope
+        )
     }
 
     fn normalize_team_name(name: &str) -> String {
