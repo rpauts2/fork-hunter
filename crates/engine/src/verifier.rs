@@ -124,7 +124,10 @@ impl OddsVerifier {
             surebet.league.trim().to_lowercase(),
             first_team,
             second_team,
-            surebet.start_time.map(|time| time.timestamp_millis()).unwrap_or_default(),
+            surebet
+                .start_time
+                .map(|time| time.timestamp_millis())
+                .unwrap_or_default(),
             surebet.is_live
         )
         .hash(&mut hasher);
@@ -164,7 +167,7 @@ impl OddsVerifier {
 
         legs.hash(&mut hasher);
         snapshot.hash(&mut hasher);
-        format!("verify-{}-{:016x}", surebet.id, hasher.finish())
+        format!("verify-{:016x}", hasher.finish())
     }
 
     fn find_matching_odd<'a>(&self, leg: &SurebetLeg, all_odds: &'a [Odd]) -> Option<&'a Odd> {
