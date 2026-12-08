@@ -1,0 +1,35 @@
+name: UI Validation
+
+on:
+  push:
+    branches:
+      - work/core-engine-refactor
+    paths:
+      - "desktop-ui/**"
+      - ".github/workflows/ui-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-validation
+  cancel-in-progress: false
+
+jobs:
+  desktop-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-ui/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck and production build
+        run: npm run build
