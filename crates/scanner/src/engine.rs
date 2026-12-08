@@ -365,10 +365,6 @@ impl GhostScanner {
             .find(|path| path.is_file())
     }
 
-    fn resolve_synced_data_path(filename: &str) -> Option<PathBuf> {
-        Self::resolve_synced_data_path_in_roots(filename, &Self::synced_data_search_roots())
-    }
-
     fn load_synced_bk_data() -> (Vec<Event>, Vec<Odd>) {
         Self::load_synced_bk_data_from_roots(&Self::synced_data_search_roots())
     }
@@ -801,6 +797,7 @@ impl GhostScanner {
             let verification_odds: Vec<Odd> =
                 match_odds.iter().map(|odd| (*odd).clone()).collect();
             let mut verified_count = 0usize;
+            let mut newly_active_for_match = 0usize;
 
             for surebet in &raw_surebets {
                 // Do not skip a candidate just because its price combination was
@@ -845,6 +842,7 @@ impl GhostScanner {
 
                 if !was_active {
                     newly_active_surebets += 1;
+                    newly_active_for_match += 1;
                     if let Err(error) = self.history.save(&verified_surebet).await {
                         warn!(
                             error = %error,
@@ -868,7 +866,7 @@ impl GhostScanner {
                     fp,
                     raw_surebets.len(),
                     verified_count,
-                    newly_active_surebets
+                    newly_active_for_match
                 );
             }
         }
