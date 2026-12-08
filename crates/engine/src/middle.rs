@@ -276,9 +276,19 @@ fn same_total_market(first: &str, second: &str) -> bool {
     };
     let first = normalize(first);
     let second = normalize(second);
+    let has_explicit_scope = [
+        "goal", "гол", "corner", "углов", "card", "карточ", "point", "очк",
+        "game", "гейм", "set", "сет", "map", "карт", "round", "раунд",
+        "run", "ран", "ace", "эйс", "shot", "брос", "kill", "убийств",
+        "foul", "фол", "save", "сейв", "rebound", "подбор", "assist", "ассист",
+    ]
+    .iter()
+    .any(|scope| first.contains(scope));
+
     !first.is_empty()
         && first == second
         && (first.contains("total") || first.contains("тотал"))
+        && has_explicit_scope
         && !first.contains("individual")
         && !first.contains("team")
         && !first.contains("команд")
@@ -388,6 +398,19 @@ mod tests {
         let mut other = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
         other.market = "Individual Team Total".to_string();
         assert!(detector.find_middles(&events, &[team_total, other]).opportunities.is_empty());
+    }
+
+    #[test]
+    fn rejects_generic_total_without_a_market_scope() {
+        let events = vec![event()];
+        let mut over = odd("book-a", "event-1", OddsType::Over, 2.5, 2.0);
+        let mut under = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
+        over.market = "Total".to_string();
+        under.market = "Total".to_string();
+        assert!(MiddleDetector::default()
+            .find_middles(&events, &[over, under])
+            .opportunities
+            .is_empty());
     }
 
     #[test]
