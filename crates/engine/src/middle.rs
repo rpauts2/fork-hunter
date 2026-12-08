@@ -63,13 +63,60 @@ impl MiddleDetector {
         let start_time = std::time::Instant::now();
         let mut odds_by_event: HashMap<&str, Vec<&Odd>> = HashMap::new();
         for odd in odds {
-            odds_by_event.entry(&odd.event_id).or_default().push(odd);
+            odds_by_event.entry(odd.event_id.as_str()).or_default().push(odd);
+        }
+
+        // A bookmaker-specific event ID is not a match identity. Build strict
+        // cross-book groups from normalized fixture attributes, then require
+        // kickoff timestamps to be present and within three hours.
+        let mut events_by_match: HashMap<String, Vec<&Event>> = HashMap::new();
+        for event in events {
+            if event.start_time.is_some() && !event.league.trim().is_empty() {
+                events_by_match
+                    .entry(event_match_key(event))
+                    .or_default()
+                    .push(event);
+            }
         }
 
         let mut opportunities = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for event in events {
-            if let Some(event_odds) = odds_by_event.get(event.id.as_str()) {
-                opportunities.extend(self.find_event_total_middles(event, event_odds));
+            let Some(kickoff) = event.start_time else {
+                continue;
+            };
+            let Some(match_events) = events_by_match.get(&event_match_key(event)) else {
+                continue;
+            };
+
+            let mut match_odds = Vec::new();
+            for candidate in match_events {
+                let Some(candidate_kickoff) = candidate.start_time else {
+                    continue;
+                };
+                if (candidate_kickoff - kickoff).num_seconds().abs() > 3 * 60 * 60 {
+                    continue;
+                }
+                if let Some(candidate_odds) = odds_by_event.get(candidate.id.as_str()) {
+                    match_odds.extend(candidate_odds.iter().copied());
+                }
+            }
+
+            for middle in self.find_event_total_middles(event, &match_odds) {
+                let key = format!(
+                    "{}|{}|{}|{}|{}|{}|{:016x}|{:016x}",
+                    middle.bookmaker_a,
+                    middle.bookmaker_b,
+                    middle.market_a,
+                    middle.market_b,
+                    middle.win_win_scenario.as_deref().unwrap_or_default(),
+                    middle.event_id,
+                    middle.odds_a.to_bits(),
+                    middle.odds_b.to_bits()
+                );
+                if seen.insert(key) {
+                    opportunities.push(middle);
+                }
             }
         }
 
@@ -163,6 +210,29 @@ impl MiddleDetector {
     }
 }
 
+fn event_match_key(event: &Event) -> String {
+    let normalize = |value: &str| {
+        value
+            .to_lowercase()
+            .chars()
+            .filter(|character| character.is_alphanumeric())
+            .collect::<String>()
+    };
+    let mut teams = [
+        normalize(&event.home_team),
+        normalize(&event.away_team),
+    ];
+    teams.sort();
+    format!(
+        "{:?}|{}|{}|{}|{}",
+        event.sport,
+        normalize(&event.league),
+        teams[0],
+        teams[1],
+        event.is_live
+    )
+}
+
 fn valid_decimal_odds(odds: f64) -> bool {
     odds.is_finite() && odds > 1.0
 }
@@ -213,10 +283,10 @@ mod tests {
         }
     }
 
-    fn odd(bookmaker: &str, side: OddsType, line: f64, odds: f64) -> Odd {
+    fn odd(bookmaker: &str, event_id: &str, side: OddsType, line: f64, odds: f64) -> Odd {
         Odd {
             id: format!("{bookmaker}-{line}-{side:?}"),
-            event_id: "event-1".to_string(),
+            event_id: event_id.to_string(),
             bookmaker_slug: bookmaker.to_string(),
             market: "Total Goals".to_string(),
             selection: format!("{side:?}"),
@@ -231,8 +301,8 @@ mod tests {
     fn finds_total_middle_and_calculates_real_payoff_bounds() {
         let events = vec![event()];
         let odds = vec![
-            odd("book-a", OddsType::Over, 2.5, 2.0),
-            odd("book-b", OddsType::Under, 3.5, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 2.5, 2.0),
+            odd("book-b", "event-1", OddsType::Under, 3.5, 2.0),
         ];
         let result = MiddleDetector::default().find_middles(&events, &odds);
         assert_eq!(result.found_middles, 1);
@@ -244,15 +314,30 @@ mod tests {
     }
 
     #[test]
+    fn matches_same_fixture_across_different_bookmaker_event_ids() {
+        let first = event();
+        let mut second = event();
+        second.id = "book-b-event-77".to_string();
+        second.bookmaker_slug = "book-b".to_string();
+        let odds = vec![
+            odd("book-a", "event-1", OddsType::Over, 2.5, 2.0),
+            odd("book-b", "book-b-event-77", OddsType::Under, 3.5, 2.0),
+        ];
+
+        let result = MiddleDetector::default().find_middles(&[first, second], &odds);
+        assert_eq!(result.found_middles, 1);
+    }
+
+    #[test]
     fn rejects_reversed_or_equal_total_lines() {
         let events = vec![event()];
         let reversed = vec![
-            odd("book-a", OddsType::Over, 3.5, 2.0),
-            odd("book-b", OddsType::Under, 2.5, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 3.5, 2.0),
+            odd("book-b", "event-1", OddsType::Under, 2.5, 2.0),
         ];
         let equal = vec![
-            odd("book-a", OddsType::Over, 2.5, 2.0),
-            odd("book-b", OddsType::Under, 2.5, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 2.5, 2.0),
+            odd("book-b", "event-1", OddsType::Under, 2.5, 2.0),
         ];
         let detector = MiddleDetector::default();
         assert!(detector.find_middles(&events, &reversed).opportunities.is_empty());
@@ -270,14 +355,14 @@ mod tests {
         assert!(detector.find_middles(&events, &same_book).opportunities.is_empty());
 
         let invalid = vec![
-            odd("book-a", OddsType::Over, 2.5, 1.0),
-            odd("book-b", OddsType::Under, 3.5, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 2.5, 1.0),
+            odd("book-b", "event-1", OddsType::Under, 3.5, 2.0),
         ];
         assert!(detector.find_middles(&events, &invalid).opportunities.is_empty());
 
-        let mut team_total = odd("book-a", OddsType::Over, 2.5, 2.0);
+        let mut team_total = odd("book-a", "event-1", OddsType::Over, 2.5, 2.0);
         team_total.market = "Individual Team Total".to_string();
-        let mut other = odd("book-b", OddsType::Under, 3.5, 2.0);
+        let mut other = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
         other.market = "Individual Team Total".to_string();
         assert!(detector.find_middles(&events, &[team_total, other]).opportunities.is_empty());
     }
@@ -286,8 +371,8 @@ mod tests {
     fn rejects_quarter_lines_until_split_settlement_is_supported() {
         let events = vec![event()];
         let odds = vec![
-            odd("book-a", OddsType::Over, 2.25, 2.0),
-            odd("book-b", OddsType::Under, 3.25, 2.0),
+            odd("book-a", "event-1", OddsType::Over, 2.25, 2.0),
+            odd("book-b", "event-1", OddsType::Under, 3.25, 2.0),
         ];
         assert!(MiddleDetector::default().find_middles(&events, &odds).opportunities.is_empty());
     }
