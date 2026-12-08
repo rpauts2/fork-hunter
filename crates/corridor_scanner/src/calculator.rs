@@ -86,8 +86,10 @@ impl CorridorCalculator {
         all_odds: &[Odd],
         min_corridor_size: f64,
     ) -> Vec<CorridorOpportunity> {
-        let events_by_id: HashMap<&str, &Event> =
-            events.iter().map(|event| (event.id.as_str(), event)).collect();
+        let events_by_id: HashMap<&str, &Event> = events
+            .iter()
+            .map(|event| (event.id.as_str(), event))
+            .collect();
         let normalizer = Normalizer::new();
         let by_market = Self::group_by_market(all_odds);
         let mut corridors = Vec::new();
