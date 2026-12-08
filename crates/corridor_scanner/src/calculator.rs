@@ -188,10 +188,7 @@ impl CorridorCalculator {
 
         let left_league = normalizer.normalize_league(&left.league);
         let right_league = normalizer.normalize_league(&right.league);
-        if !left_league.is_empty()
-            && !right_league.is_empty()
-            && left_league != right_league
-        {
+        if !left_league.is_empty() && !right_league.is_empty() && left_league != right_league {
             return false;
         }
 
@@ -318,7 +315,9 @@ mod tests {
             make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
         ];
 
-        assert!(CorridorCalculator::find_corridors(&[cup_event, league_event], &odds, 0.5).is_empty());
+        assert!(
+            CorridorCalculator::find_corridors(&[cup_event, league_event], &odds, 0.5).is_empty()
+        );
     }
 
     #[test]
