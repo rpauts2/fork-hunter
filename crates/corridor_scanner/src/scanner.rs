@@ -72,11 +72,14 @@ impl CorridorScanner {
 
     fn corridor_key(&self, c: &CorridorOpportunity) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            c.sport,
+            c.league,
             c.home_team,
             c.away_team,
             c.market,
             c.is_live,
+            c.start_time.map(|time| time.timestamp()).unwrap_or_default(),
             c.bookmaker_a,
             c.bookmaker_b,
             c.line_a,
