@@ -280,7 +280,9 @@ impl SurebetCalculator {
                 "sets"
             } else if m.contains("map") || m.contains("карт") {
                 "maps"
-            } else if m.contains("team total") || m.contains("индивидуаль") {
+            } else if (m.contains("team") && m.contains("total"))
+                || m.contains("индивидуаль")
+            {
                 "team_total"
             } else {
                 "generic"
@@ -368,6 +370,7 @@ impl SurebetCalculator {
         }
 
         let requires_line = _market_key.starts_with("total_")
+            || _market_key == "handicap"
             || _market_key.starts_with("handicap_")
             || _market_key.starts_with("asian_handicap");
         if requires_line && odds.iter().any(|odd| {
