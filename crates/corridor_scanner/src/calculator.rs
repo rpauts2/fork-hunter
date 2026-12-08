@@ -199,9 +199,9 @@ impl CorridorCalculator {
             (Some(left_time), Some(right_time)) => {
                 (left_time - right_time).num_seconds().abs() <= Duration::hours(3).num_seconds()
             }
-            (None, None) => {
-                !left_league.is_empty() && left_league == right_league
-            }
+            // Without kickoff timestamps, repeated fixtures between the same
+            // teams cannot be distinguished safely across bookmaker feeds.
+            (None, None) => false
             // A missing kickoff cannot safely identify a repeated fixture.
             _ => false,
         }
@@ -319,6 +319,18 @@ mod tests {
         ];
 
         assert!(CorridorCalculator::find_corridors(&[cup_event, league_event], &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn rejects_cross_bookmaker_fixture_when_both_kickoff_times_are_missing() {
+        let first = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        let second = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[first, second], &odds, 0.5).is_empty());
     }
 
     #[test]
