@@ -71,19 +71,31 @@ impl CorridorScanner {
     }
 
     fn corridor_key(&self, c: &CorridorOpportunity) -> String {
+        let mut teams = [
+            c.home_team.trim().to_lowercase(),
+            c.away_team.trim().to_lowercase(),
+        ];
+        teams.sort();
+
+        // The same corridor can be discovered from either feed's home/away
+        // orientation. Sort bookmaker/line legs so a feed-order change does
+        // not create a duplicate cache entry.
+        let mut legs = [
+            format!("{}|{:016x}", c.bookmaker_a.trim().to_lowercase(), c.line_a.to_bits()),
+            format!("{}|{:016x}", c.bookmaker_b.trim().to_lowercase(), c.line_b.to_bits()),
+        ];
+        legs.sort();
+
         format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{:?}|{}|{}|{}|{}|{}|{}|{}",
             c.sport,
-            c.league,
-            c.home_team,
-            c.away_team,
-            c.market,
+            c.league.trim().to_lowercase(),
+            c.market.trim().to_lowercase(),
             c.is_live,
             c.start_time.map(|time| time.timestamp()).unwrap_or_default(),
-            c.bookmaker_a,
-            c.bookmaker_b,
-            c.line_a,
-            c.line_b
+            teams[0],
+            teams[1],
+            legs.join("::")
         )
     }
 }
@@ -148,6 +160,27 @@ mod tests {
         assert_eq!(cached.len(), 1);
         assert_eq!(cached[0].odds_a, 2.05);
         assert_eq!(cached[0].odds_b, 1.95);
+    }
+
+    #[test]
+    fn deduplicates_corridor_when_bookmaker_home_away_orientation_reverses() {
+        let scanner = CorridorScanner::new(0.5);
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team B", "Team A"),
+        ];
+        let first = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+        let reversed = vec![
+            make_odd("bk2-e9", "bk2", "Over", 1.90, 3.5),
+            make_odd("bk1-e1", "bk1", "Under", 1.90, 2.5),
+        ];
+
+        assert_eq!(scanner.scan(&events, &first).len(), 1);
+        assert!(scanner.scan(&events, &reversed).is_empty());
+        assert_eq!(scanner.get_recent(10).len(), 1);
     }
 
     #[test]
