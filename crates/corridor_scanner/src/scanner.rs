@@ -92,7 +92,9 @@ impl CorridorScanner {
             c.league.trim().to_lowercase(),
             c.market.trim().to_lowercase(),
             c.is_live,
-            c.start_time.map(|time| time.timestamp()).unwrap_or_default(),
+            c.start_time
+                .map(|time| time.date_naive().to_string())
+                .unwrap_or_else(|| "unknown-date".into()),
             teams[0],
             teams[1],
             legs.join("::")
@@ -115,7 +117,7 @@ mod tests {
             league: "Premier League".into(),
             home_team: home.into(),
             away_team: away.into(),
-            start_time: None,
+            start_time: Some(Utc::now()),
             is_live: false,
             bookmaker_slug: bookmaker.into(),
             raw_url: None,
