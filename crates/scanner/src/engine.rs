@@ -331,6 +331,29 @@ impl GhostScanner {
         )
     }
 
+    fn surebet_prices_changed(left: &shared::Surebet, right: &shared::Surebet) -> bool {
+        let sorted_legs = |surebet: &shared::Surebet| {
+            let mut legs: Vec<String> = surebet
+                .legs
+                .iter()
+                .map(|leg| {
+                    format!(
+                        "{}|{}|{}|{}|{}",
+                        leg.bookmaker.trim().to_lowercase(),
+                        leg.market.trim().to_lowercase(),
+                        leg.selection.trim().to_lowercase(),
+                        leg.line.map(f64::to_bits).unwrap_or(0),
+                        leg.odds.to_bits()
+                    )
+                })
+                .collect();
+            legs.sort();
+            legs
+        };
+
+        sorted_legs(left) != sorted_legs(right)
+    }
+
     /// Загружаем синхронизированные данные для заблокированных БК
     fn synced_data_search_roots() -> Vec<PathBuf> {
         let mut roots = Vec::new();
@@ -823,8 +846,11 @@ impl GhostScanner {
                 let mut verified_surebet = surebet.clone();
                 verified_surebet.verified = true;
                 let dedup_key = Self::surebet_dedup_key(&verified_surebet);
-                let was_active = previous_surebets.contains_key(&dedup_key)
-                    || active_surebets.contains_key(&dedup_key);
+                let already_in_cycle = active_surebets.contains_key(&dedup_key);
+                let price_changed = previous_surebets
+                    .get(&dedup_key)
+                    .map(|previous| Self::surebet_prices_changed(previous, &verified_surebet))
+                    .unwrap_or(true);
 
                 active_surebets
                     .entry(dedup_key)
@@ -835,7 +861,7 @@ impl GhostScanner {
                     })
                     .or_insert_with(|| verified_surebet.clone());
 
-                if !was_active {
+                if !already_in_cycle && price_changed {
                     newly_active_for_match += 1;
                     if let Err(error) = self.history.save(&verified_surebet).await {
                         warn!(
