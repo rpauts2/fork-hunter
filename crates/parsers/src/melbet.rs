@@ -2263,7 +2263,7 @@ impl MelbetParser {
                             eventCount: Number(item.EC || 0)
                         }}));
                 "#,
-                sport_limit = SPORTSBOOK_SPORT_LIMIT,
+
                 request_expr = request_expr,
             )
         } else {
@@ -2279,7 +2279,7 @@ impl MelbetParser {
                             eventCount: Number(item.EC || 0)
                         }}));
                 "#,
-                sport_limit = SPORTSBOOK_SPORT_LIMIT,
+
                 request_expr = request_expr,
             )
         };
@@ -5144,9 +5144,9 @@ mod tests {
 
     #[test]
     fn feed_limits_allow_full_bookmaker_catalogue_instead_of_probe_sample() {
-        assert!(SPORTBOOK_SPORT_LIMIT >= 100);
-        assert!(SPORTBOOK_EVENT_LIMIT >= 1_000);
-        assert!(SPORTBOOK_HTTP_API_TIMEOUT_MS >= 15_000);
+        assert!(SPORTSBOOK_SPORT_LIMIT >= 100);
+        assert!(SPORTSBOOK_EVENT_LIMIT >= 1_000);
+        assert!(SPORTSBOOK_HTTP_API_TIMEOUT_MS >= 15_000);
         assert!(MELBET_PER_ROUTE_TIMEOUT_SECS >= 30);
         assert!(MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS >= 75_000);
     }
