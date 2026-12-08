@@ -301,10 +301,31 @@ impl SurebetCalculator {
             } else {
                 "generic"
             };
+            let period = if m.contains("1st half")
+                || m.contains("first half")
+                || m.contains("1-й тайм")
+                || m.contains("первый тайм")
+            {
+                "first_half"
+            } else if m.contains("2nd half")
+                || m.contains("second half")
+                || m.contains("2-й тайм")
+                || m.contains("второй тайм")
+            {
+                "second_half"
+            } else if m.contains("1st quarter") || m.contains("1-я четверть") {
+                "first_quarter"
+            } else if m.contains("2nd quarter") || m.contains("2-я четверть") {
+                "second_quarter"
+            } else {
+                "full_match_or_unspecified"
+            };
             return match line {
-                Some(value) if value.is_finite() => format!("total_{scope}_{value:.2}"),
-                Some(_) => format!("total_{scope}_invalid_line"),
-                None => format!("total_{scope}"),
+                Some(value) if value.is_finite() => {
+                    format!("total_{scope}_{period}_{value:.2}")
+                }
+                Some(_) => format!("total_{scope}_{period}_invalid_line"),
+                None => format!("total_{scope}_{period}"),
             };
         } else if m.contains("handicap") || m.contains("фора") || m.contains("asian") {
             if m.contains("asian") || m.contains("азиат") {
@@ -797,6 +818,21 @@ mod tests {
         calc.mark_seen(&first);
 
         assert!(!calc.is_seen(&second));
+    }
+
+    #[test]
+    fn does_not_combine_first_half_and_full_match_totals() {
+        let event = event("event-mixed-total-periods");
+        let mut first_half = odd("event-mixed-total-periods", "book-a", "Over", 2.20);
+        first_half.market = "Total Goals - 1st Half".into();
+        first_half.line = Some(1.5);
+        let mut full_match = odd("event-mixed-total-periods", "book-b", "Under", 2.20);
+        full_match.market = "Total Goals".into();
+        full_match.line = Some(1.5);
+
+        assert!(calculator()
+            .find_surebets(&[event], &[first_half, full_match])
+            .is_empty());
     }
 
     #[test]
