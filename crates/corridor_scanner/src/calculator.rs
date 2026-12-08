@@ -249,7 +249,7 @@ mod tests {
             league: "Premier League".into(),
             home_team: home.into(),
             away_team: away.into(),
-            start_time: None,
+            start_time: Some(Utc::now()),
             is_live: false,
             bookmaker_slug: bookmaker.into(),
             raw_url: None,
@@ -323,8 +323,10 @@ mod tests {
 
     #[test]
     fn rejects_cross_bookmaker_fixture_when_both_kickoff_times_are_missing() {
-        let first = make_event("bk1-e1", "bk1", "Team A", "Team B");
-        let second = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let mut first = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        let mut second = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        first.start_time = None;
+        second.start_time = None;
         let odds = vec![
             make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
             make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
@@ -337,7 +339,8 @@ mod tests {
     fn rejects_fixture_when_only_one_bookmaker_has_kickoff_time() {
         let mut timed = make_event("bk1-e1", "bk1", "Team A", "Team B");
         timed.start_time = Some(Utc::now());
-        let untimed = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let mut untimed = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        untimed.start_time = None;
         let odds = vec![
             make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
             make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
