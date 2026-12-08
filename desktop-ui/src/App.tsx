@@ -62,7 +62,7 @@ function App() {
       case 'surebets':
         return <SurebetsPage surebets={surebets} connected={connected} onRefresh={refreshData} />
       case 'corridors':
-        return <CorridorsPage />
+        return <CorridorsPage corridors={corridors} onRefresh={refreshData} />
       case 'express':
         return <ExpressPage />
       case 'operator':
