@@ -386,9 +386,36 @@ impl ValueDetector {
             "{}|{}|{}|{}",
             event_fingerprint,
             market,
-            odd.selection.trim().to_lowercase(),
+            Self::normalize_selection(odd),
             line
         ))
+    }
+
+    fn normalize_selection(odd: &Odd) -> String {
+        let raw = odd.selection.trim().to_lowercase();
+        match raw.as_str() {
+            "1" | "п1" | "p1" | "home" | "home win" | "хозяева" => "home".into(),
+            "x" | "х" | "draw" | "ничья" => "draw".into(),
+            "2" | "п2" | "p2" | "away" | "away win" | "гости" => "away".into(),
+            "over" | "больше" | "тб" => "over".into(),
+            "under" | "меньше" | "тм" => "under".into(),
+            "yes" | "да" | "btts yes" => "btts_yes".into(),
+            "no" | "нет" | "btts no" => "btts_no".into(),
+            "even" | "чет" | "чёт" => "even".into(),
+            "odd" | "нечет" | "нечёт" => "odd".into(),
+            _ => match odd.odds_type {
+                shared::odds::OddsType::Home => "home".into(),
+                shared::odds::OddsType::Draw => "draw".into(),
+                shared::odds::OddsType::Away => "away".into(),
+                shared::odds::OddsType::Over => "over".into(),
+                shared::odds::OddsType::Under => "under".into(),
+                shared::odds::OddsType::BothTeamsScoreYes => "btts_yes".into(),
+                shared::odds::OddsType::BothTeamsScoreNo => "btts_no".into(),
+                shared::odds::OddsType::Even => "even".into(),
+                shared::odds::OddsType::Odd => "odd".into(),
+                _ => raw,
+            },
+        }
     }
 
     fn event_fingerprint(event: &Event) -> String {
@@ -581,6 +608,23 @@ mod tests {
         ];
 
         assert!(detector.detect_values(&[first, second], &odds).is_empty());
+    }
+
+    #[test]
+    fn normalizes_selection_aliases_across_bookmakers() {
+        let detector = ValueDetector::new(5.0);
+        let events = vec![
+            make_event_with_details("book-a-event", "book-a", "Premier League", "Arsenal", "Chelsea"),
+            make_event_with_details("book-b-event", "book-b", "Premier League", "Arsenal", "Chelsea"),
+        ];
+        let odds = vec![
+            make_odd("book-a-event", "book-a", "1", 2.50),
+            make_odd("book-b-event", "book-b", "П1", 2.00),
+        ];
+
+        let values = detector.detect_values(&events, &odds);
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].bookmaker, "book-a");
     }
 
     #[test]
