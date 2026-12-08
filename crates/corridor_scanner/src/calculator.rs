@@ -198,7 +198,7 @@ impl CorridorCalculator {
             }
             // Without kickoff timestamps, repeated fixtures between the same
             // teams cannot be distinguished safely across bookmaker feeds.
-            (None, None) => false
+            (None, None) => false,
             // A missing kickoff cannot safely identify a repeated fixture.
             _ => false,
         }
