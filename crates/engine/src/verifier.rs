@@ -562,11 +562,9 @@ mod tests {
         let result = verifier.verify_surebet(&surebet, &all_odds).await;
 
         assert!(!result.verified);
-        assert!(
-            result
-                .changed_legs
-                .iter()
-                .any(|entry| entry.contains("stale"))
-        );
+        assert!(result
+            .changed_legs
+            .iter()
+            .any(|entry| entry.contains("stale")));
     }
 }
