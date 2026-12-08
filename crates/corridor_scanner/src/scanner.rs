@@ -21,11 +21,15 @@ impl CorridorScanner {
         }
     }
 
-    pub fn scan(&self, _events: &[Event], all_odds: &[Odd]) -> Vec<CorridorOpportunity> {
-        let mut corridors = CorridorCalculator::find_corridors(all_odds, self.min_corridor_size);
+    pub fn scan(&self, events: &[Event], all_odds: &[Odd]) -> Vec<CorridorOpportunity> {
+        let mut corridors =
+            CorridorCalculator::find_corridors(events, all_odds, self.min_corridor_size);
 
-        let ah_corridors =
-            CorridorCalculator::find_asian_handicap_corridors(all_odds, self.min_corridor_size);
+        let ah_corridors = CorridorCalculator::find_asian_handicap_corridors(
+            events,
+            all_odds,
+            self.min_corridor_size,
+        );
         corridors.extend(ah_corridors);
 
         corridors.retain(|c| {
@@ -60,8 +64,8 @@ impl CorridorScanner {
 
     fn corridor_key(&self, c: &CorridorOpportunity) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}",
-            c.home_team, c.away_team, c.bookmaker_a, c.bookmaker_b, c.line_a, c.line_b
+            "{}|{}|{}|{}|{}|{}|{}",
+            c.home_team, c.away_team, c.market, c.is_live, c.bookmaker_a, c.bookmaker_b, c.line_a, c.line_b
         )
     }
 }
@@ -71,6 +75,23 @@ mod tests {
     use super::*;
     use chrono::Utc;
     use shared::odds::OddsType;
+    use shared::Sport;
+    use std::collections::HashMap;
+
+    fn make_event(id: &str, bookmaker: &str, home: &str, away: &str) -> Event {
+        Event {
+            id: id.into(),
+            sport: Sport::Football,
+            league: "Premier League".into(),
+            home_team: home.into(),
+            away_team: away.into(),
+            start_time: None,
+            is_live: false,
+            bookmaker_slug: bookmaker.into(),
+            raw_url: None,
+            extra: HashMap::new(),
+        }
+    }
 
     fn make_odd(event_id: &str, bk: &str, sel: &str, odds: f64, line: f64) -> Odd {
         Odd {
@@ -89,12 +110,17 @@ mod tests {
     #[test]
     fn test_scan_corridors() {
         let scanner = CorridorScanner::new(0.5);
-        // Over 3.5 у bk1 и Under 2.5 у bk2 => corridor_size = 3.5 - 2.5 = 1.0
-        let odds = vec![
-            make_odd("e1", "bk1", "Over", 1.90, 3.5),
-            make_odd("e1", "bk2", "Under", 1.90, 2.5),
+        // The same fixture has different bookmaker-local event IDs.
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
         ];
-        let corridors = scanner.scan(&[], &odds);
-        assert!(!corridors.is_empty());
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+        let corridors = scanner.scan(&events, &odds);
+        assert_eq!(corridors.len(), 1);
+        assert_eq!(corridors[0].home_team, "Team A");
     }
 }
