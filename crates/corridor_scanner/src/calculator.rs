@@ -166,7 +166,13 @@ impl CorridorCalculator {
     }
 
     fn is_over(odd: &Odd) -> bool {
-        let selection = odd.selection.to_lowercase();
+        let selection = odd.selection.trim().to_lowercase();
+        if selection.contains("under")
+            || selection.contains("меньше")
+            || selection.contains("тм")
+        {
+            return false;
+        }
         selection.contains("over")
             || selection.contains("больше")
             || selection.contains("тб")
@@ -174,7 +180,13 @@ impl CorridorCalculator {
     }
 
     fn is_under(odd: &Odd) -> bool {
-        let selection = odd.selection.to_lowercase();
+        let selection = odd.selection.trim().to_lowercase();
+        if selection.contains("over")
+            || selection.contains("больше")
+            || selection.contains("тб")
+        {
+            return false;
+        }
         selection.contains("under")
             || selection.contains("меньше")
             || selection.contains("тм")
@@ -254,6 +266,21 @@ mod tests {
         ];
 
         assert!(CorridorCalculator::find_corridors(&events, &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn does_not_treat_two_under_selections_as_opposite_legs() {
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
+        ];
+        let first_under = make_odd("bk1-e1", "bk1", "Under", 1.90, 2.5);
+        let second_under = make_odd("bk2-e9", "bk2", "Under", 1.90, 3.0);
+
+        assert!(
+            CorridorCalculator::find_corridors(&events, &[first_under, second_under], 0.5)
+                .is_empty()
+        );
     }
 
     #[test]
