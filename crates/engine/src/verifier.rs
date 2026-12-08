@@ -109,7 +109,25 @@ impl OddsVerifier {
 
     fn cache_key(&self, surebet: &Surebet, all_odds: &[Odd]) -> String {
         let mut hasher = DefaultHasher::new();
-        surebet.id.hash(&mut hasher);
+        let (first_team, second_team) = {
+            let home = surebet.home_team.trim().to_lowercase();
+            let away = surebet.away_team.trim().to_lowercase();
+            if home <= away {
+                (home, away)
+            } else {
+                (away, home)
+            }
+        };
+        format!(
+            "{:?}|{}|{}|{}|{}|{}",
+            surebet.sport,
+            surebet.league.trim().to_lowercase(),
+            first_team,
+            second_team,
+            surebet.start_time.map(|time| time.timestamp_millis()).unwrap_or_default(),
+            surebet.is_live
+        )
+        .hash(&mut hasher);
 
         let mut legs: Vec<String> = surebet
             .legs
@@ -297,6 +315,41 @@ mod tests {
                 .iter()
                 .any(|entry| entry.contains("no longer form"))
         );
+    }
+
+    #[tokio::test]
+    async fn verification_cache_reuses_identical_snapshot_across_detection_ids() {
+        let verifier = OddsVerifier::new(3, 10, 60);
+        let surebet = make_surebet(vec![
+            SurebetLeg {
+                bookmaker: "bk1".into(),
+                market: "1X2".into(),
+                selection: "1".into(),
+                odds: 2.10,
+                line: None,
+                stake: 500.0,
+                payout: 1050.0,
+                url: None,
+            },
+            SurebetLeg {
+                bookmaker: "bk2".into(),
+                market: "1X2".into(),
+                selection: "2".into(),
+                odds: 2.10,
+                line: None,
+                stake: 500.0,
+                payout: 1050.0,
+                url: None,
+            },
+        ]);
+        let snapshot = vec![make_odd("bk1", "1", 2.10), make_odd("bk2", "2", 2.10)];
+
+        let first = verifier.verify_surebet(&surebet, &snapshot).await;
+        let mut rediscovered = surebet.clone();
+        rediscovered.id = Uuid::new_v4();
+        let second = verifier.verify_surebet(&rediscovered, &snapshot).await;
+
+        assert_eq!(first.verified_at, second.verified_at);
     }
 
     #[tokio::test]
