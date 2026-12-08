@@ -1,121 +1,137 @@
-use shared::odds::decimal_to_implied_probability;
+use chrono::Duration;
+use engine::normalizer::Normalizer;
+use shared::{CorridorOpportunity, Event, Odd};
 use std::collections::HashMap;
 
 pub struct CorridorCalculator;
 
 impl CorridorCalculator {
     pub fn find_corridors(
-        all_odds: &[shared::Odd],
+        events: &[Event],
+        all_odds: &[Odd],
         min_corridor_size: f64,
-    ) -> Vec<shared::CorridorOpportunity> {
-        let mut corridors = Vec::new();
+    ) -> Vec<CorridorOpportunity> {
+        let events_by_id: HashMap<&str, &Event> =
+            events.iter().map(|event| (event.id.as_str(), event)).collect();
+        let normalizer = Normalizer::new();
         let by_market = Self::group_by_market(all_odds);
+        let mut corridors = Vec::new();
 
-        for (_market_key, odds) in &by_market {
-            let over_odds: Vec<_> = odds.iter().filter(|o| Self::is_over(o)).collect();
-            let under_odds: Vec<_> = odds.iter().filter(|o| Self::is_under(o)).collect();
+        for (market, odds) in &by_market {
+            let over_odds: Vec<_> = odds
+                .iter()
+                .filter(|odd| Self::is_over(odd) && Self::is_valid_price(odd))
+                .collect();
+            let under_odds: Vec<_> = odds
+                .iter()
+                .filter(|odd| Self::is_under(odd) && Self::is_valid_price(odd))
+                .collect();
 
             for &over in &over_odds {
+                let Some(over_event) = events_by_id.get(over.event_id.as_str()).copied() else {
+                    continue;
+                };
                 for &under in &under_odds {
-                    if over.bookmaker_slug == under.bookmaker_slug {
+                    if over.bookmaker_slug.eq_ignore_ascii_case(&under.bookmaker_slug) {
                         continue;
                     }
-                    if let (Some(line_over), Some(line_under)) = (over.line, under.line) {
-                        if line_over > line_under {
-                            let corridor_size = line_over - line_under;
-                            if corridor_size >= min_corridor_size {
-                                let double_win_prob =
-                                    Self::calc_double_win_probability(over.odds, under.odds);
-                                let expected_roi =
-                                    Self::calc_expected_roi(over.odds, under.odds, corridor_size);
-
-                                corridors.push(shared::CorridorOpportunity {
-                                    id: uuid::Uuid::new_v4(),
-                                    sport: over
-                                        .market
-                                        .contains("football")
-                                        .then(|| shared::Sport::Football)
-                                        .unwrap_or(shared::Sport::Other),
-                                    league: String::new(),
-                                    home_team: String::new(),
-                                    away_team: String::new(),
-                                    start_time: None,
-                                    is_live: false,
-                                    bookmaker_a: over.bookmaker_slug.clone(),
-                                    bookmaker_b: under.bookmaker_slug.clone(),
-                                    market: over.market.clone(),
-                                    line_a: line_over,
-                                    odds_a: over.odds,
-                                    line_b: line_under,
-                                    odds_b: under.odds,
-                                    corridor_size,
-                                    double_win_probability: double_win_prob,
-                                    expected_roi,
-                                    detected_at: chrono::Utc::now(),
-                                });
-                            }
-                        }
+                    let Some(under_event) = events_by_id.get(under.event_id.as_str()).copied()
+                    else {
+                        continue;
+                    };
+                    if !Self::same_event(&normalizer, over_event, under_event) {
+                        continue;
                     }
+                    let (Some(line_over), Some(line_under)) = (over.line, under.line) else {
+                        continue;
+                    };
+                    if !line_over.is_finite()
+                        || !line_under.is_finite()
+                        || line_over <= line_under
+                    {
+                        continue;
+                    }
+                    let corridor_size = line_over - line_under;
+                    if corridor_size < min_corridor_size {
+                        continue;
+                    }
+
+                    corridors.push(Self::build_corridor(
+                        over_event,
+                        market,
+                        over,
+                        under,
+                        line_over,
+                        line_under,
+                        corridor_size,
+                    ));
                 }
             }
         }
 
-        corridors.sort_by(|a, b| {
-            b.expected_roi
-                .partial_cmp(&a.expected_roi)
-                .unwrap_or(std::cmp::Ordering::Equal)
+        corridors.sort_by(|left, right| {
+            right
+                .corridor_size
+                .total_cmp(&left.corridor_size)
+                .then_with(|| left.home_team.cmp(&right.home_team))
         });
         corridors
     }
 
     pub fn find_asian_handicap_corridors(
-        all_odds: &[shared::Odd],
+        events: &[Event],
+        all_odds: &[Odd],
         min_corridor_size: f64,
-    ) -> Vec<shared::CorridorOpportunity> {
-        let mut corridors = Vec::new();
+    ) -> Vec<CorridorOpportunity> {
+        let events_by_id: HashMap<&str, &Event> =
+            events.iter().map(|event| (event.id.as_str(), event)).collect();
+        let normalizer = Normalizer::new();
         let by_market = Self::group_by_market(all_odds);
+        let mut corridors = Vec::new();
 
-        for (_market_key, odds) in &by_market {
-            let ah_odds: Vec<_> = odds
+        for (market, odds) in &by_market {
+            if !market.contains("asian") && !market.contains("азиат") {
+                continue;
+            }
+            let asian_odds: Vec<_> = odds
                 .iter()
-                .filter(|o| {
-                    o.market.to_lowercase().contains("asian")
-                        || o.market.to_lowercase().contains("азиат")
-                })
+                .filter(|odd| Self::is_valid_price(odd))
                 .collect();
 
-            for (i, odd_a) in ah_odds.iter().enumerate() {
-                for odd_b in ah_odds.iter().skip(i + 1) {
-                    if odd_a.bookmaker_slug == odd_b.bookmaker_slug {
+            for (index, odd_a) in asian_odds.iter().enumerate() {
+                let Some(event_a) = events_by_id.get(odd_a.event_id.as_str()).copied() else {
+                    continue;
+                };
+                for odd_b in asian_odds.iter().skip(index + 1) {
+                    if odd_a.bookmaker_slug.eq_ignore_ascii_case(&odd_b.bookmaker_slug) {
                         continue;
                     }
-                    if let (Some(line_a), Some(line_b)) = (odd_a.line, odd_b.line) {
-                        if (line_a - line_b).abs() > 0.0 && (line_a - line_b).abs() <= 1.0 {
-                            let corridor_size = (line_a - line_b).abs();
-                            if corridor_size >= min_corridor_size {
-                                corridors.push(shared::CorridorOpportunity {
-                                    id: uuid::Uuid::new_v4(),
-                                    sport: shared::Sport::Football,
-                                    league: String::new(),
-                                    home_team: String::new(),
-                                    away_team: String::new(),
-                                    start_time: None,
-                                    is_live: false,
-                                    bookmaker_a: odd_a.bookmaker_slug.clone(),
-                                    bookmaker_b: odd_b.bookmaker_slug.clone(),
-                                    market: odd_a.market.clone(),
-                                    line_a,
-                                    odds_a: odd_a.odds,
-                                    line_b,
-                                    odds_b: odd_b.odds,
-                                    corridor_size,
-                                    double_win_probability: 0.0,
-                                    expected_roi: 0.0,
-                                    detected_at: chrono::Utc::now(),
-                                });
-                            }
-                        }
+                    let Some(event_b) = events_by_id.get(odd_b.event_id.as_str()).copied() else {
+                        continue;
+                    };
+                    if !Self::same_event(&normalizer, event_a, event_b) {
+                        continue;
                     }
+                    let (Some(line_a), Some(line_b)) = (odd_a.line, odd_b.line) else {
+                        continue;
+                    };
+                    let corridor_size = (line_a - line_b).abs();
+                    if !corridor_size.is_finite()
+                        || corridor_size < min_corridor_size
+                        || corridor_size > 1.0
+                    {
+                        continue;
+                    }
+
+                    corridors.push(Self::build_corridor(
+                        event_a,
+                        market,
+                        odd_a,
+                        odd_b,
+                        line_a,
+                        line_b,
+                        corridor_size,
+                    ));
                 }
             }
         }
@@ -123,72 +139,164 @@ impl CorridorCalculator {
         corridors
     }
 
-    fn group_by_market<'a>(all_odds: &'a [shared::Odd]) -> HashMap<String, Vec<&'a shared::Odd>> {
-        let mut map: HashMap<String, Vec<&'a shared::Odd>> = HashMap::new();
+    fn build_corridor(
+        event: &Event,
+        market: &str,
+        over: &Odd,
+        under: &Odd,
+        line_over: f64,
+        line_under: f64,
+        corridor_size: f64,
+    ) -> CorridorOpportunity {
+        // The odds alone do not provide the probability that the final result
+        // lands inside the corridor. Keep probability/expected ROI unset (zero)
+        // rather than publishing a fabricated estimate from implied prices.
+        CorridorOpportunity {
+            id: uuid::Uuid::new_v4(),
+            sport: event.sport.clone(),
+            league: event.league.clone(),
+            home_team: event.home_team.clone(),
+            away_team: event.away_team.clone(),
+            start_time: event.start_time,
+            is_live: event.is_live,
+            bookmaker_a: over.bookmaker_slug.clone(),
+            bookmaker_b: under.bookmaker_slug.clone(),
+            market: market.to_string(),
+            line_a: line_over,
+            odds_a: over.odds,
+            line_b: line_under,
+            odds_b: under.odds,
+            corridor_size,
+            double_win_probability: 0.0,
+            expected_roi: 0.0,
+            detected_at: chrono::Utc::now(),
+        }
+    }
+
+    fn same_event(normalizer: &Normalizer, left: &Event, right: &Event) -> bool {
+        if left.is_live != right.is_live || !normalizer.events_match(left, right) {
+            return false;
+        }
+
+        match (left.start_time, right.start_time) {
+            (Some(left_time), Some(right_time)) => {
+                (left_time - right_time).num_seconds().abs() <= Duration::hours(6).num_seconds()
+            }
+            _ => true,
+        }
+    }
+
+    fn group_by_market<'a>(all_odds: &'a [Odd]) -> HashMap<String, Vec<&'a Odd>> {
+        let mut map: HashMap<String, Vec<&'a Odd>> = HashMap::new();
         for odd in all_odds {
             if odd.line.is_some() {
-                let key = format!("{}|{}", odd.market, odd.event_id);
-                map.entry(key).or_default().push(odd);
+                map.entry(odd.market.trim().to_lowercase())
+                    .or_default()
+                    .push(odd);
             }
         }
         map
     }
 
-    fn is_over(odd: &shared::Odd) -> bool {
-        let sel = odd.selection.to_lowercase();
-        sel.contains("over") || sel.contains("больше") || sel.contains("тб")
+    fn is_valid_price(odd: &Odd) -> bool {
+        odd.odds.is_finite() && odd.odds > 1.0 && odd.line.is_some_and(f64::is_finite)
     }
 
-    fn is_under(odd: &shared::Odd) -> bool {
-        let sel = odd.selection.to_lowercase();
-        sel.contains("under") || sel.contains("меньше") || sel.contains("тм")
+    fn is_over(odd: &Odd) -> bool {
+        let selection = odd.selection.to_lowercase();
+        selection.contains("over") || selection.contains("больше") || selection.contains("тб")
     }
 
-    fn calc_double_win_probability(odds_a: f64, odds_b: f64) -> f64 {
-        let prob_a = 1.0 - decimal_to_implied_probability(odds_a);
-        let prob_b = 1.0 - decimal_to_implied_probability(odds_b);
-        (prob_a + prob_b).min(1.0) * 100.0
-    }
-
-    fn calc_expected_roi(odds_a: f64, odds_b: f64, _corridor_size: f64) -> f64 {
-        let stake = 1000.0;
-        let stake_a = stake / 2.0;
-        let stake_b = stake / 2.0;
-        let payout_a = stake_a * odds_a;
-        let payout_b = stake_b * odds_b;
-        let avg_payout = (payout_a + payout_b) / 2.0;
-        ((avg_payout - stake) / stake) * 100.0
+    fn is_under(odd: &Odd) -> bool {
+        let selection = odd.selection.to_lowercase();
+        selection.contains("under") || selection.contains("меньше") || selection.contains("тм")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
     use shared::odds::OddsType;
+    use shared::Sport;
+    use std::collections::HashMap;
 
-    fn make_odd(event_id: &str, bk: &str, sel: &str, odds: f64, line: f64) -> shared::Odd {
-        shared::Odd {
-            id: format!("{}-{}-{}", event_id, bk, sel),
+    fn make_event(id: &str, bookmaker: &str, home: &str, away: &str) -> Event {
+        Event {
+            id: id.into(),
+            sport: Sport::Football,
+            league: "Premier League".into(),
+            home_team: home.into(),
+            away_team: away.into(),
+            start_time: None,
+            is_live: false,
+            bookmaker_slug: bookmaker.into(),
+            raw_url: None,
+            extra: HashMap::new(),
+        }
+    }
+
+    fn make_odd(event_id: &str, bk: &str, sel: &str, odds: f64, line: f64) -> Odd {
+        Odd {
+            id: format!("{event_id}-{bk}-{sel}"),
             event_id: event_id.into(),
             bookmaker_slug: bk.into(),
             market: "Total".into(),
             selection: sel.into(),
             odds,
-            odds_type: OddsType::Over,
+            odds_type: if sel.eq_ignore_ascii_case("over") {
+                OddsType::Over
+            } else {
+                OddsType::Under
+            },
             line: Some(line),
-            timestamp: chrono::Utc::now(),
+            timestamp: Utc::now(),
         }
     }
 
     #[test]
-    fn test_find_corridor() {
-        // Over 3.5 у bk1 и Under 2.5 у bk2 => corridor_size = 3.5 - 2.5 = 1.0
-        let odds = vec![
-            make_odd("e1", "bk1", "Over", 1.90, 3.5),
-            make_odd("e1", "bk2", "Under", 1.90, 2.5),
+    fn finds_corridor_across_bookmaker_local_event_ids_and_populates_metadata() {
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
         ];
-        let corridors = CorridorCalculator::find_corridors(&odds, 0.5);
-        assert!(!corridors.is_empty());
-        assert!((corridors[0].corridor_size - 1.0).abs() < 0.01);
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        let corridors = CorridorCalculator::find_corridors(&events, &odds, 0.5);
+        assert_eq!(corridors.len(), 1);
+        assert_eq!(corridors[0].home_team, "Team A");
+        assert_eq!(corridors[0].away_team, "Team B");
+        assert_eq!(corridors[0].league, "Premier League");
+        assert_eq!(corridors[0].corridor_size, 1.0);
+    }
+
+    #[test]
+    fn never_combines_prices_from_different_fixtures() {
+        let events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team C", "Team D"),
+        ];
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&events, &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn does_not_match_live_and_prematch_snapshots() {
+        let mut live = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        live.is_live = true;
+        let prematch = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[live, prematch], &odds, 0.5).is_empty());
     }
 }
