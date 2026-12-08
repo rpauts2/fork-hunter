@@ -186,11 +186,24 @@ impl CorridorCalculator {
             return false;
         }
 
+        let left_league = normalizer.normalize_league(&left.league);
+        let right_league = normalizer.normalize_league(&right.league);
+        if !left_league.is_empty()
+            && !right_league.is_empty()
+            && left_league != right_league
+        {
+            return false;
+        }
+
         match (left.start_time, right.start_time) {
             (Some(left_time), Some(right_time)) => {
-                (left_time - right_time).num_seconds().abs() <= Duration::hours(6).num_seconds()
+                (left_time - right_time).num_seconds().abs() <= Duration::hours(3).num_seconds()
             }
-            _ => true,
+            (None, None) => {
+                !left_league.is_empty() && left_league == right_league
+            }
+            // A missing kickoff cannot safely identify a repeated fixture.
+            _ => false,
         }
     }
 
@@ -293,6 +306,46 @@ mod tests {
         ];
 
         assert!(CorridorCalculator::find_corridors(&events, &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn rejects_same_teams_in_different_leagues() {
+        let mut cup_event = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        cup_event.league = "National Cup".into();
+        let league_event = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[cup_event, league_event], &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn rejects_fixture_when_only_one_bookmaker_has_kickoff_time() {
+        let mut timed = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        timed.start_time = Some(Utc::now());
+        let untimed = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[timed, untimed], &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn rejects_same_teams_with_kickoffs_more_than_three_hours_apart() {
+        let mut first = make_event("bk1-e1", "bk1", "Team A", "Team B");
+        first.start_time = Some(Utc::now());
+        let mut second = make_event("bk2-e9", "bk2", "Team A", "Team B");
+        second.start_time = Some(Utc::now() + Duration::hours(4));
+        let odds = vec![
+            make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
+            make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
+        ];
+
+        assert!(CorridorCalculator::find_corridors(&[first, second], &odds, 0.5).is_empty());
     }
 
     #[test]
