@@ -65,11 +65,19 @@ impl CorridorScanner {
     }
 
     pub fn get_recent(&self, limit: usize) -> Vec<CorridorOpportunity> {
-        self.recent_corridors
+        let mut recent: Vec<CorridorOpportunity> = self
+            .recent_corridors
             .iter()
-            .take(limit)
-            .map(|e| e.value().clone())
-            .collect()
+            .map(|entry| entry.value().clone())
+            .collect();
+        recent.sort_by(|left, right| {
+            right
+                .corridor_size
+                .total_cmp(&left.corridor_size)
+                .then_with(|| right.detected_at.cmp(&left.detected_at))
+        });
+        recent.truncate(limit);
+        recent
     }
 
     fn corridor_key(&self, c: &CorridorOpportunity) -> String {
