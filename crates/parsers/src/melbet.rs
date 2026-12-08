@@ -2264,6 +2264,7 @@ impl MelbetParser {
                         }}));
 
 
+                "#,
                 request_expr = request_expr,
             )
         } else {
@@ -2280,6 +2281,7 @@ impl MelbetParser {
                         }}));
 
 
+                "#,
                 request_expr = request_expr,
             )
         };
