@@ -172,7 +172,12 @@ impl ValueDetector {
 
         // 5. Kelly stake
         let kelly = if edge > 0.0 {
-            KellyCalculator::full_kelly(fair_prob, target_odds)
+            KellyCalculator::fractional_kelly(
+                fair_prob,
+                target_odds,
+                self.config.kelly_fraction,
+            )
+            .min(0.05)
         } else {
             0.0
         };
@@ -213,6 +218,7 @@ impl ValueDetector {
 
         let kelly = if edge > 0.0 {
             KellyCalculator::fractional_kelly(fair_prob, target_odds, self.config.kelly_fraction)
+                .min(0.05)
         } else {
             0.0
         };
@@ -612,6 +618,21 @@ mod tests {
         // Маржа может быть отрицательной если сумма implied < 1
         assert!(analysis.bookmaker_margin.is_finite());
         assert!(analysis.kelly_stake_percent >= 0.0);
+    }
+
+    #[test]
+    fn value_kelly_recommendation_is_capped_at_five_percent() {
+        let detector = ValueDetector::new(1.0);
+        let event = make_event("evt-kelly-cap");
+        let odds = vec![
+            make_odd("evt-kelly-cap", "book-a", "1", 10.0),
+            make_odd("evt-kelly-cap", "book-b", "1", 2.0),
+            make_odd("evt-kelly-cap", "book-c", "1", 2.0),
+        ];
+
+        let results = detector.detect_values_with_analysis(&[event], &odds);
+        assert!(!results.is_empty());
+        assert!(results[0].1.kelly_stake_percent <= 5.0);
     }
 
     #[test]
