@@ -322,7 +322,7 @@ impl SurebetCalculator {
 
         match line {
             Some(value) if value.is_finite() => {
-                let comparable_line = if base == "handicap" {
+                let comparable_line = if base == "handicap" || base == "asian_handicap" {
                     value.abs()
                 } else {
                     value
@@ -479,7 +479,19 @@ impl SurebetCalculator {
             "no" | "нет" | "btts no" | "обе забьют нет" => Some("btts_no"),
             "even" | "чет" | "чёт" => Some("even"),
             "odd" | "нечет" | "нечёт" => Some("odd"),
-            _ => None,
+            _ => {
+                let token = raw
+                    .split(|character: char| {
+                        character.is_whitespace() || matches!(character, '(' | ')' | '+' | '-')
+                    })
+                    .next()
+                    .unwrap_or_default();
+                match token {
+                    "1" | "п1" | "p1" | "home" | "хозяева" => Some("home"),
+                    "2" | "п2" | "p2" | "away" | "гости" => Some("away"),
+                    _ => None,
+                }
+            }
         };
         if let Some(normalized) = normalized {
             return normalized.into();
@@ -772,6 +784,22 @@ mod tests {
         corners.line = Some(2.5);
 
         assert!(calculator().find_surebets(&[event], &[goals, corners]).is_empty());
+    }
+
+    #[test]
+    fn matches_opposite_signed_asian_handicap_lines() {
+        let event = event("event-asian-handicap");
+        let mut home = odd("event-asian-handicap", "book-a", "Home -0.5", 2.20);
+        home.market = "Asian Handicap".into();
+        home.odds_type = shared::odds::OddsType::AsianHandicap;
+        home.line = Some(-0.5);
+        let mut away = odd("event-asian-handicap", "book-b", "Away +0.5", 2.20);
+        away.market = "Asian Handicap".into();
+        away.odds_type = shared::odds::OddsType::AsianHandicap;
+        away.line = Some(0.5);
+
+        let surebets = calculator().find_surebets(&[event], &[home, away]);
+        assert_eq!(surebets.len(), 1);
     }
 
     #[test]
