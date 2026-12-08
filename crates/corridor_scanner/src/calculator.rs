@@ -11,8 +11,10 @@ impl CorridorCalculator {
         all_odds: &[Odd],
         min_corridor_size: f64,
     ) -> Vec<CorridorOpportunity> {
-        let events_by_id: HashMap<&str, &Event> =
-            events.iter().map(|event| (event.id.as_str(), event)).collect();
+        let events_by_id: HashMap<&str, &Event> = events
+            .iter()
+            .map(|event| (event.id.as_str(), event))
+            .collect();
         let normalizer = Normalizer::new();
         let by_market = Self::group_by_market(all_odds);
         let mut corridors = Vec::new();
@@ -32,7 +34,10 @@ impl CorridorCalculator {
                     continue;
                 };
                 for &under in &under_odds {
-                    if over.bookmaker_slug.eq_ignore_ascii_case(&under.bookmaker_slug) {
+                    if over
+                        .bookmaker_slug
+                        .eq_ignore_ascii_case(&under.bookmaker_slug)
+                    {
                         continue;
                     }
                     let Some(under_event) = events_by_id.get(under.event_id.as_str()).copied()
@@ -45,9 +50,7 @@ impl CorridorCalculator {
                     let (Some(line_over), Some(line_under)) = (over.line, under.line) else {
                         continue;
                     };
-                    if !line_over.is_finite()
-                        || !line_under.is_finite()
-                        || line_over <= line_under
+                    if !line_over.is_finite() || !line_under.is_finite() || line_over <= line_under
                     {
                         continue;
                     }
@@ -103,7 +106,10 @@ impl CorridorCalculator {
                     continue;
                 };
                 for odd_b in asian_odds.iter().skip(index + 1) {
-                    if odd_a.bookmaker_slug.eq_ignore_ascii_case(&odd_b.bookmaker_slug) {
+                    if odd_a
+                        .bookmaker_slug
+                        .eq_ignore_ascii_case(&odd_b.bookmaker_slug)
+                    {
                         continue;
                     }
                     let Some(event_b) = events_by_id.get(odd_b.event_id.as_str()).copied() else {
