@@ -275,6 +275,16 @@ impl SurebetCalculator {
             || m.contains("match outcome")
         {
             "1x2"
+        } else if m.contains("both teams")
+            || m.contains("btts")
+            || m.contains("обе забьют")
+        {
+            "btts"
+        } else if (m.contains("even") && m.contains("odd"))
+            || m.contains("чет/нечет")
+            || m.contains("чет/нечёт")
+        {
+            "even_odd"
         } else if m.contains("winner") || m.contains("moneyline") {
             "winner"
         } else {
@@ -330,19 +340,8 @@ impl SurebetCalculator {
             }
         }
 
-        if !(by_selection.len() == 2 || by_selection.len() == 3)
-            || by_selection.values().any(|prices| prices.is_empty())
-        {
-            return Vec::new();
-        }
-
-        // An explicit 1X2 market has three mutually exclusive outcomes. If a
-        // parser omitted one selection, treating the remaining two prices as
-        // a two-way market would create a false surebet.
-        if _market_key.starts_with("1x2")
-            && !(by_selection.contains_key("home")
-                && by_selection.contains_key("draw")
-                && by_selection.contains_key("away"))
+        if by_selection.values().any(|prices| prices.is_empty())
+            || !Self::is_supported_selection_set(_market_key, &by_selection)
         {
             return Vec::new();
         }
@@ -393,6 +392,28 @@ impl SurebetCalculator {
         }
 
         surebets
+    }
+
+    fn is_supported_selection_set(
+        market_key: &str,
+        selections: &BTreeMap<String, BTreeMap<String, &Odd>>,
+    ) -> bool {
+        let has_exact = |expected: &[&str]| {
+            selections.len() == expected.len()
+                && expected.iter().all(|selection| selections.contains_key(*selection))
+        };
+
+        match market_key.split('_').next().unwrap_or(market_key) {
+            "1x2" => has_exact(&["home", "draw", "away"]),
+            "winner" => {
+                has_exact(&["home", "away"]) || has_exact(&["home", "draw", "away"])
+            }
+            "total" => has_exact(&["over", "under"]),
+            "handicap" => has_exact(&["home", "away"]),
+            "btts" => has_exact(&["btts_yes", "btts_no"]),
+            "even" | "even_odd" => has_exact(&["even", "odd"]),
+            _ => false,
+        }
     }
 
     fn normalize_selection(odd: &Odd) -> String {
@@ -691,6 +712,31 @@ mod tests {
         calc.mark_seen(&first);
 
         assert!(!calc.is_seen(&second));
+    }
+
+    #[test]
+    fn rejects_unsupported_market_outcome_sets() {
+        let event = event("event-correct-score");
+        let odds = vec![
+            odd("event-correct-score", "book-a", "1:0", 3.50),
+            odd("event-correct-score", "book-b", "2:0", 3.50),
+        ];
+
+        assert!(calculator().find_surebets(&[event], &odds).is_empty());
+    }
+
+    #[test]
+    fn accepts_complete_btts_yes_no_market() {
+        let event = event("event-btts");
+        let mut yes = odd("event-btts", "book-a", "Да", 2.20);
+        yes.market = "Both Teams To Score".into();
+        yes.odds_type = shared::odds::OddsType::BothTeamsScoreYes;
+        let mut no = odd("event-btts", "book-b", "Нет", 2.20);
+        no.market = "Both Teams To Score".into();
+        no.odds_type = shared::odds::OddsType::BothTeamsScoreNo;
+
+        let surebets = calculator().find_surebets(&[event], &[yes, no]);
+        assert_eq!(surebets.len(), 1);
     }
 
     #[test]
