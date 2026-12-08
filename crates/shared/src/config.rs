@@ -28,7 +28,7 @@ impl RuntimeProfile {
     fn default_feature_flags(self) -> FeatureFlags {
         FeatureFlags {
             offline_synced_events_fallback: match self {
-                Self::Dev => FeatureFlag::Enabled,
+                Self::Dev => FeatureFlag::Disabled,
                 Self::Production => FeatureFlag::Disabled,
             },
         }
@@ -670,16 +670,16 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
-    fn defaults_to_dev_profile_with_synced_fallback_enabled() {
+    fn defaults_to_dev_profile_with_synced_fallback_disabled() {
         let config = AppConfig::from_config(base_config_builder().build().expect("config build"))
             .expect("config parse");
 
         assert_eq!(config.profile, RuntimeProfile::Dev);
         assert_eq!(
             config.features.offline_synced_events_fallback,
-            FeatureFlag::Enabled
+            FeatureFlag::Disabled
         );
-        assert!(config.features.offline_synced_events_fallback_enabled());
+        assert!(!config.features.offline_synced_events_fallback_enabled());
     }
 
     #[test]
