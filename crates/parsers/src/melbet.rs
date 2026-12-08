@@ -21,15 +21,18 @@ const SPORTSBOOK_HOME_URL: &str =
     "https://sport.melbet.ru/partner/SportsBook/Home?initialRoute=%7B%22path%22%3A%22%2F%22%7D";
 const HEADLESS_WAIT_MS: u64 = 3_500;
 const SPORTSBOOK_NAVIGATION_TIMEOUT_MS: u64 = 5_000;
-const MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS: u64 = 45_000;
+// Keep the full feed crawl inside the runtime diagnostic's 90s per-bookmaker budget.
+const MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS: u64 = 75_000;
 const HEADLESS_RETRY_DELAY_MS: u64 = 1_500;
 const HEADLESS_EVAL_ATTEMPTS: usize = 3;
 const HEADLESS_SCROLL_ROUNDS: usize = 2;
 const HEADLESS_ASYNC_EVAL_ATTEMPTS: usize = 18;
-const SPORTSBOOK_SPORT_LIMIT: usize = 5;
-const SPORTSBOOK_EVENT_LIMIT: usize = 20;
-const SPORTSBOOK_HTTP_API_TIMEOUT_MS: u64 = 5_000;
-const MELBET_PER_ROUTE_TIMEOUT_SECS: u64 = 20;
+// The previous 5-sport / 20-event probe caps silently truncated the bookmaker
+// catalogue and made the parser incapable of reaching the project KPI.
+const SPORTSBOOK_SPORT_LIMIT: usize = 100;
+const SPORTSBOOK_EVENT_LIMIT: usize = 1_000;
+const SPORTSBOOK_HTTP_API_TIMEOUT_MS: u64 = 15_000;
+const MELBET_PER_ROUTE_TIMEOUT_SECS: u64 = 30;
 const PUBLIC_PREFLIGHT_URLS: &[&str] = &[
     "https://sport.melbet.ru/partner/SportsBook/Home",
     "https://melbet.ru/ru/sport",
@@ -2255,7 +2258,6 @@ impl MelbetParser {
                     const items = ({request_expr}) || [];
                     return items
                         .filter((item) => Number(item?.EC || 0) > 0)
-                        .slice(0, {sport_limit})
                         .map((item) => ({{
                             sportId: Number(item.Id || 0),
                             eventCount: Number(item.EC || 0)
@@ -2272,7 +2274,6 @@ impl MelbetParser {
                     const items = ({request_expr}) || [];
                     return items
                         .filter((item) => Number(item?.EC || 0) > 0)
-                        .slice(0, {sport_limit})
                         .map((item) => ({{
                             sportId: Number(item.Id || 0),
                             eventCount: Number(item.EC || 0)
@@ -5138,6 +5139,15 @@ mod tests {
             mapping.protocols,
             vec!["https".to_string(), "resource".to_string()]
         );
+    }
+
+    #[test]
+    fn feed_limits_allow_full_bookmaker_catalogue_instead_of_probe_sample() {
+        assert!(SPORTBOOK_SPORT_LIMIT >= 100);
+        assert!(SPORTBOOK_EVENT_LIMIT >= 1_000);
+        assert!(SPORTBOOK_HTTP_API_TIMEOUT_MS >= 15_000);
+        assert!(MELBET_PER_ROUTE_TIMEOUT_SECS >= 30);
+        assert!(MELBET_RUNTIME_WALL_CLOCK_TIMEOUT_MS >= 75_000);
     }
 
     #[test]
