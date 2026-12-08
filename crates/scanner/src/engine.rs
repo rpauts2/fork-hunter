@@ -308,7 +308,8 @@ impl GhostScanner {
             .iter()
             .map(|leg| {
                 format!(
-                    "{}|{}|{}",
+                    "{}|{}|{}|{}",
+                    leg.bookmaker.trim().to_lowercase(),
                     leg.market.trim().to_lowercase(),
                     leg.line
                         .map(|line| format!("{line:.2}"))
@@ -1597,6 +1598,50 @@ mod tests {
             production_parallel_parsers: Some(2),
             ..ScannerConfig::default()
         })
+    }
+
+    #[test]
+    fn surebet_cache_key_distinguishes_bookmaker_combinations() {
+        let mut surebet = shared::Surebet {
+            id: uuid::Uuid::new_v4(),
+            sport: Sport::Football,
+            league: "Premier League".into(),
+            home_team: "Arsenal".into(),
+            away_team: "Chelsea".into(),
+            start_time: Some(Utc::now()),
+            is_live: false,
+            profit_percent: 2.0,
+            total_stake: 1_000.0,
+            legs: vec![
+                shared::SurebetLeg {
+                    bookmaker: "book-a".into(),
+                    market: "Match Winner".into(),
+                    selection: "1".into(),
+                    odds: 2.10,
+                    line: None,
+                    stake: 500.0,
+                    payout: 1_050.0,
+                    url: None,
+                },
+                shared::SurebetLeg {
+                    bookmaker: "book-b".into(),
+                    market: "Match Winner".into(),
+                    selection: "2".into(),
+                    odds: 2.10,
+                    line: None,
+                    stake: 500.0,
+                    payout: 1_050.0,
+                    url: None,
+                },
+            ],
+            detected_at: Utc::now(),
+            verified: true,
+            mirror: false,
+        };
+        let first_key = GhostScanner::surebet_dedup_key(&surebet);
+        surebet.legs[1].bookmaker = "book-c".into();
+
+        assert_ne!(first_key, GhostScanner::surebet_dedup_key(&surebet));
     }
 
     #[test]
