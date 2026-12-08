@@ -81,70 +81,15 @@ impl CorridorCalculator {
         corridors
     }
 
+    /// Asian handicap corridors are withheld until the shared opportunity
+    /// model preserves canonical team-side orientation. Raw signed lines alone
+    /// are insufficient to prove that two legs cover opposite sides.
     pub fn find_asian_handicap_corridors(
-        events: &[Event],
-        all_odds: &[Odd],
-        min_corridor_size: f64,
+        _events: &[Event],
+        _all_odds: &[Odd],
+        _min_corridor_size: f64,
     ) -> Vec<CorridorOpportunity> {
-        let events_by_id: HashMap<&str, &Event> = events
-            .iter()
-            .map(|event| (event.id.as_str(), event))
-            .collect();
-        let normalizer = Normalizer::new();
-        let by_market = Self::group_by_market(all_odds);
-        let mut corridors = Vec::new();
-
-        for (market, odds) in &by_market {
-            if !market.contains("asian") && !market.contains("азиат") {
-                continue;
-            }
-            let asian_odds: Vec<_> = odds
-                .iter()
-                .filter(|odd| Self::is_valid_price(odd))
-                .collect();
-
-            for (index, odd_a) in asian_odds.iter().enumerate() {
-                let Some(event_a) = events_by_id.get(odd_a.event_id.as_str()).copied() else {
-                    continue;
-                };
-                for odd_b in asian_odds.iter().skip(index + 1) {
-                    if odd_a
-                        .bookmaker_slug
-                        .eq_ignore_ascii_case(&odd_b.bookmaker_slug)
-                    {
-                        continue;
-                    }
-                    let Some(event_b) = events_by_id.get(odd_b.event_id.as_str()).copied() else {
-                        continue;
-                    };
-                    if !Self::same_event(&normalizer, event_a, event_b) {
-                        continue;
-                    }
-                    let (Some(line_a), Some(line_b)) = (odd_a.line, odd_b.line) else {
-                        continue;
-                    };
-                    let corridor_size = (line_a - line_b).abs();
-                    if !corridor_size.is_finite()
-                        || corridor_size < min_corridor_size
-                        || corridor_size > 1.0
-                    {
-                        continue;
-                    }
-
-                    corridors.push(Self::build_corridor(
-                        event_a,
-                        market,
-                        odd_a,
-                        odd_b,
-                        line_a,
-                        line_b,
-                        corridor_size,
-                    ));
-                }
-            }
-        }
-
-        corridors
+        Vec::new()
     }
 
     fn build_corridor(
@@ -222,12 +167,18 @@ impl CorridorCalculator {
 
     fn is_over(odd: &Odd) -> bool {
         let selection = odd.selection.to_lowercase();
-        selection.contains("over") || selection.contains("больше") || selection.contains("тб")
+        selection.contains("over")
+            || selection.contains("больше")
+            || selection.contains("тб")
+            || odd.odds_type == shared::odds::OddsType::Over
     }
 
     fn is_under(odd: &Odd) -> bool {
         let selection = odd.selection.to_lowercase();
-        selection.contains("under") || selection.contains("меньше") || selection.contains("тм")
+        selection.contains("under")
+            || selection.contains("меньше")
+            || selection.contains("тм")
+            || odd.odds_type == shared::odds::OddsType::Under
     }
 }
 
@@ -303,6 +254,26 @@ mod tests {
         ];
 
         assert!(CorridorCalculator::find_corridors(&events, &odds, 0.5).is_empty());
+    }
+
+    #[test]
+    fn recognizes_russian_total_outcomes_from_odds_type() {
+        let calculator = CorridorCalculator;
+        let mut events = vec![
+            make_event("bk1-e1", "bk1", "Team A", "Team B"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
+        ];
+        events[0].start_time = Some(Utc::now());
+        events[1].start_time = events[0].start_time;
+        let mut over = make_odd("bk1-e1", "bk1", "ТБ", 1.90, 3.5);
+        over.odds_type = OddsType::Over;
+        let mut under = make_odd("bk2-e9", "bk2", "ТМ", 1.90, 2.5);
+        under.odds_type = OddsType::Under;
+
+        assert_eq!(
+            CorridorCalculator::find_corridors(&events, &[over, under], 0.5).len(),
+            1
+        );
     }
 
     #[test]
