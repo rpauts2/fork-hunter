@@ -768,23 +768,24 @@ impl GhostScanner {
             }
         }
 
-        // Ищем вилки ДЛЯ КАЖДОГО матча — между ВСЕМИ БК
-        let mut total_surebets = 0;
-        let mut checked_matches = 0;
+        // Rebuild the API cache from the current scan. A signal is visible only
+        // while it is present in this cycle and passes fresh-odds verification.
+        let previous_surebets = self.surebets_cache.read().clone();
+        let mut active_surebets = HashMap::new();
+        let mut newly_active_surebets = 0usize;
+        let mut checked_matches = 0usize;
 
         for (fp, match_events) in &matches {
-            // Собираем все odds для этого матча от ВСЕХ БК
             let match_odds = odds_by_match.get(fp).cloned().unwrap_or_default();
             if match_odds.len() < 2 {
                 continue;
-            } // Нужны odds от 2+ БК
+            }
 
             checked_matches += 1;
             if checked_matches <= 3 {
-                // Debug first 3 matches
                 let bks: std::collections::HashSet<&str> = match_odds
                     .iter()
-                    .map(|o| o.bookmaker_slug.as_str())
+                    .map(|odd| odd.bookmaker_slug.as_str())
                     .collect();
                 info!(
                     "Match #{} '{}' — {} odds from {} bookmakers: {:?}",
@@ -796,30 +797,24 @@ impl GhostScanner {
                 );
             }
 
-            // Ищем вилки между разными БК для этого матча
             let raw_surebets = self.find_cross_bk_surebets(match_events, &match_odds);
-            let verification_odds: Vec<Odd> = match_odds.iter().map(|odd| (*odd).clone()).collect();
+            let verification_odds: Vec<Odd> =
+                match_odds.iter().map(|odd| (*odd).clone()).collect();
+            let mut verified_count = 0usize;
 
-            // Фильтруем дубликаты через bloom filter
-            let mut new_surebets = 0;
-            let mut verified_surebets = 0;
             for surebet in &raw_surebets {
-                if self.calculator.is_seen(surebet) {
-                    continue; // Уже видели эту вилку
-                }
-
-                self.calculator.mark_seen(surebet);
-                new_surebets += 1;
-
+                // Do not skip a candidate just because its price combination was
+                // seen before: the source timestamps may have refreshed while
+                // the displayed prices stayed identical. OddsVerifier has its
+                // own snapshot-aware cache and will reuse only identical checks.
                 let verification = self
                     .odds_verifier
                     .verify_surebet(surebet, &verification_odds)
                     .await;
-                let is_verified = verification_passes(&verification, self.calculator.min_profit);
+                let is_verified =
+                    verification_passes(&verification, self.calculator.min_profit);
 
-                if is_verified {
-                    verified_surebets += 1;
-                } else {
+                if !is_verified {
                     debug!(
                         surebet_id = %surebet.id,
                         profit_before = surebet.profit_percent,
@@ -827,60 +822,59 @@ impl GhostScanner {
                         changed_legs = ?verification.changed_legs,
                         "Surebet rejected by verifier"
                     );
+                    continue;
                 }
 
-                // Создаём верифицированную вилку
+                verified_count += 1;
+                self.calculator.mark_seen(surebet);
+
                 let mut verified_surebet = surebet.clone();
-                verified_surebet.verified = is_verified;
+                verified_surebet.verified = true;
+                let dedup_key = Self::surebet_dedup_key(&verified_surebet);
+                let was_active = previous_surebets.contains_key(&dedup_key)
+                    || active_surebets.contains_key(&dedup_key);
 
-                // Сохраняем в кэш для API с дедупликацией
-                {
-                    let mut cache = self.surebets_cache.write();
-                    let dedup_key = Self::surebet_dedup_key(surebet);
+                active_surebets
+                    .entry(dedup_key)
+                    .and_modify(|existing: &mut shared::Surebet| {
+                        if verified_surebet.profit_percent > existing.profit_percent {
+                            *existing = verified_surebet.clone();
+                        }
+                    })
+                    .or_insert_with(|| verified_surebet.clone());
 
-                    // Вставляем/обновляем только если profit выше
-                    let should_insert = match cache.get(&dedup_key) {
-                        Some(existing) => surebet.profit_percent > existing.profit_percent,
-                        None => true,
-                    };
-
-                    if should_insert {
-                        cache.insert(dedup_key, verified_surebet.clone());
+                if !was_active {
+                    newly_active_surebets += 1;
+                    if let Err(error) = self.history.save(&verified_surebet).await {
+                        warn!(
+                            error = %error,
+                            surebet_id = %verified_surebet.id,
+                            "Failed to persist surebet history entry"
+                        );
                     }
-                }
 
-                if let Err(error) = self.history.save(&verified_surebet).await {
-                    warn!(
-                        error = %error,
-                        surebet_id = %verified_surebet.id,
-                        "Failed to persist surebet history entry"
-                    );
+                    let payload = serde_json::to_value(&verified_surebet).unwrap_or_default();
+                    let _ = self.event_bus.publish(BusEvent::SurebetFound {
+                        surebet_id: verified_surebet.id.to_string(),
+                        payload,
+                        timestamp: Utc::now(),
+                    });
                 }
-
-                let payload = serde_json::to_value(&verified_surebet).unwrap_or_default();
-                let _ = self.event_bus.publish(BusEvent::SurebetFound {
-                    surebet_id: verified_surebet.id.to_string(),
-                    payload,
-                    timestamp: Utc::now(),
-                });
             }
 
-            if new_surebets > 0 {
+            if !raw_surebets.is_empty() {
                 info!(
-                    "🎯 Found {} NEW surebets for match '{}' ({} verified, {} total, {} duplicates)",
-                    new_surebets,
+                    "Match '{}' — {} candidates, {} verified, {} newly active",
                     fp,
-                    verified_surebets,
                     raw_surebets.len(),
-                    raw_surebets.len() - new_surebets
+                    verified_count,
+                    newly_active_surebets
                 );
             }
-            total_surebets += new_surebets;
         }
 
-        // Cross-bookmaker surebets are produced and counted by the unified
-        // matcher above. The old fallback only counted unprocessed results,
-        // inflating scan metrics without publishing or persisting them.
+        let total_surebets = active_surebets.len();
+        *self.surebets_cache.write() = active_surebets;
 
         // Value bets detection
         let value_bets = self.value_detector.detect_values(&normalized, &calc_odds);
