@@ -1664,8 +1664,14 @@ mod tests {
         let same_snapshot = surebet.clone();
         let mut changed_prices = surebet.clone();
         changed_prices.legs[0].odds += 0.10;
-        assert!(!GhostScanner::surebet_prices_changed(&surebet, &same_snapshot));
-        assert!(GhostScanner::surebet_prices_changed(&surebet, &changed_prices));
+        assert!(!GhostScanner::surebet_prices_changed(
+            &surebet,
+            &same_snapshot
+        ));
+        assert!(GhostScanner::surebet_prices_changed(
+            &surebet,
+            &changed_prices
+        ));
 
         surebet.legs[1].bookmaker = "book-c".into();
         assert_ne!(first_key, GhostScanner::surebet_dedup_key(&surebet));
