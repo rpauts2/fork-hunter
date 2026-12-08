@@ -33,8 +33,8 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
       - name: Check shared and engine crates
-        run: cargo check -p shared -p engine -p corridor_scanner -p scanner --all-targets
+        run: cargo check -p shared -p engine -p corridor_scanner -p scanner --all-targets --features auto_betting/test-no-browser-download
       - name: Run shared and engine tests
-        run: cargo test -p shared -p engine -p corridor_scanner -p scanner --all-targets
+        run: cargo test -p shared -p engine -p corridor_scanner -p scanner --all-targets --features auto_betting/test-no-browser-download
       - name: Check formatting of changed core files
         run: rustfmt --check --edition 2021 crates/engine/src/corridor.rs crates/shared/src/config.rs crates/corridor_scanner/src/calculator.rs crates/corridor_scanner/src/scanner.rs crates/scanner/src/engine.rs
