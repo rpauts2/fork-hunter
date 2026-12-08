@@ -64,7 +64,7 @@ impl CorridorScanner {
 
     fn corridor_key(&self, c: &CorridorOpportunity) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}",
             c.home_team, c.away_team, c.market, c.is_live, c.bookmaker_a, c.bookmaker_b, c.line_a, c.line_b
         )
     }
