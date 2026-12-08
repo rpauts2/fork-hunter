@@ -367,9 +367,10 @@ impl SurebetCalculator {
             }
         }
 
-        let market_base = _market_key.split('_').next().unwrap_or(_market_key);
-        if matches!(market_base, "total" | "handicap")
-            && odds.iter().any(|odd| {
+        let requires_line = _market_key.starts_with("total_")
+            || _market_key.starts_with("handicap_")
+            || _market_key.starts_with("asian_handicap");
+        if requires_line && odds.iter().any(|odd| {
                 !odd
                     .line
                     .map(|line| line.is_finite())
@@ -441,6 +442,10 @@ impl SurebetCalculator {
             selections.len() == expected.len()
                 && expected.iter().all(|selection| selections.contains_key(*selection))
         };
+
+        if market_key.contains("team_total") {
+            return false;
+        }
 
         match market_key.split('_').next().unwrap_or(market_key) {
             "1x2" => has_exact(&["home", "draw", "away"]),
