@@ -260,6 +260,16 @@ impl GhostScanner {
         self.parser_execution_bulkhead.strict_mode()
     }
 
+    /// Read the normalized event/odds snapshot consumed by all detectors.
+    pub fn get_pipeline_snapshot(&self) -> (Vec<Event>, Vec<Odd>) {
+        self.pipeline_cache.clone_data()
+    }
+
+    /// Returns whether a successful parser snapshot exists and its age.
+    pub fn pipeline_cache_status(&self) -> (bool, u128) {
+        (*self.pipeline_cache.is_fresh.read(), self.pipeline_cache.age_ms())
+    }
+
     /// Получить последние вилки из кэша
     pub fn get_surebets(&self, limit: usize) -> Vec<shared::Surebet> {
         let cache = self.surebets_cache.read();
@@ -704,19 +714,21 @@ impl GhostScanner {
         }
 
         // Фильтруем odds — только от событий в calc_events
+        let odds_before_event_filter = calc_odds.len();
         let calc_odds: Vec<Odd> = calc_odds
             .into_iter()
             .filter(|o| event_by_id.contains_key(&o.event_id))
             .collect();
 
+        // Publish the exact snapshot consumed by the detector pipeline.
+        self.pipeline_cache
+            .update(normalized.clone(), calc_odds.clone());
+
         self.generosity_index.update(&normalized, &calc_odds);
 
         info!(
             "🧹 Odds filter: {} → {} odds (only from calc_events)",
-            {
-                // count would be before filter - we can't know, but log result
-                calc_odds.len()
-            },
+            odds_before_event_filter,
             calc_odds.len()
         );
 
