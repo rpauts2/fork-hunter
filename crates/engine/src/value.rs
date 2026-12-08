@@ -334,7 +334,7 @@ impl ValueDetector {
         let mut peer_prices: Vec<f64> = market_prices
             .get(key)?
             .iter()
-            .filter(|(peer, _)| **peer != bookmaker)
+            .filter(|(peer, _)| peer.as_str() != bookmaker.as_str())
             .map(|(_, odds)| *odds)
             .collect();
 
