@@ -82,6 +82,22 @@ impl SurebetCalculator {
     }
 
     pub fn find_surebets(&self, events: &[Event], all_odds: &[Odd]) -> Vec<Surebet> {
+        self.find_surebets_internal(events, all_odds, true)
+    }
+
+    /// Return every current candidate, including previously verified price
+    /// combinations. The scanner uses this path so it can re-check fresh source
+    /// timestamps even when the displayed prices have not changed.
+    pub fn find_surebets_unfiltered(&self, events: &[Event], all_odds: &[Odd]) -> Vec<Surebet> {
+        self.find_surebets_internal(events, all_odds, false)
+    }
+
+    fn find_surebets_internal(
+        &self,
+        events: &[Event],
+        all_odds: &[Odd],
+        filter_seen: bool,
+    ) -> Vec<Surebet> {
         let mut surebets = Vec::new();
         let odds_by_event = self.group_odds_by_event(all_odds);
 
@@ -93,8 +109,8 @@ impl SurebetCalculator {
             let deduped_odds = self.deduplicate_odds(event_odds);
             for surebet in self.analyze_event(event, &deduped_odds) {
                 let key = self.surebet_key(&surebet);
-                if self.seen_surebets.read().peek(&key).is_none() {
-                    debug!(profit = surebet.profit_percent, "New surebet found");
+                if !filter_seen || self.seen_surebets.read().peek(&key).is_none() {
+                    debug!(profit = surebet.profit_percent, "Surebet candidate found");
                     surebets.push(surebet);
                 }
             }
@@ -747,6 +763,23 @@ mod tests {
         calc.mark_seen(&first);
         assert!(calc.is_seen(&first));
         assert!(!calc.is_seen(&second));
+    }
+
+    #[test]
+    fn unfiltered_scan_returns_previously_seen_candidates_for_reverification() {
+        let calc = calculator();
+        let event = event("event-reverify");
+        let odds = vec![
+            odd("event-reverify", "book-a", "1", 2.20),
+            odd("event-reverify", "book-b", "2", 2.20),
+        ];
+
+        let first = calc.find_surebets(std::slice::from_ref(&event), &odds);
+        assert_eq!(first.len(), 1);
+        calc.mark_seen(&first[0]);
+
+        assert!(calc.find_surebets(&[event.clone()], &odds).is_empty());
+        assert_eq!(calc.find_surebets_unfiltered(&[event], &odds).len(), 1);
     }
 
     #[test]
