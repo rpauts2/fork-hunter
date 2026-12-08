@@ -237,7 +237,8 @@ fn valid_decimal_odds(odds: f64) -> bool {
 }
 
 fn valid_half_line(line: f64) -> bool {
-    line.is_finite() && line >= 0.0 && ((line * 2.0) - (line * 2.0).round()).abs() < 1e-8
+    // Whole-number totals can push; quarter lines need split-settlement math.
+    line.is_finite() && line >= 0.0 && (line - (line.floor() + 0.5)).abs() < 1e-8
 }
 
 fn same_total_market(first: &str, second: &str) -> bool {
@@ -365,6 +366,16 @@ mod tests {
         let mut other = odd("book-b", "event-1", OddsType::Under, 3.5, 2.0);
         other.market = "Individual Team Total".to_string();
         assert!(detector.find_middles(&events, &[team_total, other]).opportunities.is_empty());
+    }
+
+    #[test]
+    fn rejects_integer_totals_that_can_push() {
+        let events = vec![event()];
+        let odds = vec![
+            odd("book-a", "event-1", OddsType::Over, 2.0, 2.0),
+            odd("book-b", "event-1", OddsType::Under, 3.0, 2.0),
+        ];
+        assert!(MiddleDetector::default().find_middles(&events, &odds).opportunities.is_empty());
     }
 
     #[test]
