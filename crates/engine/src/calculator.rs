@@ -340,6 +340,18 @@ impl SurebetCalculator {
             }
         }
 
+        let market_base = _market_key.split('_').next().unwrap_or(_market_key);
+        if matches!(market_base, "total" | "handicap")
+            && odds.iter().any(|odd| {
+                !odd
+                    .line
+                    .map(|line| line.is_finite())
+                    .unwrap_or(false)
+            })
+        {
+            return Vec::new();
+        }
+
         if by_selection.values().any(|prices| prices.is_empty())
             || !Self::is_supported_selection_set(_market_key, &by_selection)
         {
@@ -712,6 +724,17 @@ mod tests {
         calc.mark_seen(&first);
 
         assert!(!calc.is_seen(&second));
+    }
+
+    #[test]
+    fn rejects_total_arbitrage_when_line_is_missing() {
+        let event = event("event-total-without-line");
+        let mut over = odd("event-total-without-line", "book-a", "Over", 2.20);
+        over.market = "Total".into();
+        let mut under = odd("event-total-without-line", "book-b", "Under", 2.20);
+        under.market = "Total".into();
+
+        assert!(calculator().find_surebets(&[event], &[over, under]).is_empty());
     }
 
     #[test]
