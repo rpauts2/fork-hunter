@@ -170,12 +170,8 @@ impl ValueDetector {
 
         // 5. Kelly stake
         let kelly = if edge > 0.0 {
-            KellyCalculator::fractional_kelly(
-                fair_prob,
-                target_odds,
-                self.config.kelly_fraction,
-            )
-            .min(0.05)
+            KellyCalculator::fractional_kelly(fair_prob, target_odds, self.config.kelly_fraction)
+                .min(0.05)
         } else {
             0.0
         };
@@ -268,11 +264,9 @@ impl ValueDetector {
             let Some(key) = self.market_scope_key(odd, &event_fingerprints) else {
                 continue;
             };
-            let Some(reference_odds) = Self::peer_reference_odds(
-                &market_averages,
-                &key,
-                &odd.bookmaker_slug,
-            ) else {
+            let Some(reference_odds) =
+                Self::peer_reference_odds(&market_averages, &key, &odd.bookmaker_slug)
+            else {
                 continue;
             };
 
