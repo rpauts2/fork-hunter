@@ -12,10 +12,10 @@ Thresholds are bookmaker-calibrated by the diagnostics suite. The 16-bookmaker a
 |---|---|---|
 | Passed volume + structural checks | Betcity, Leon, Olimp, SportBet, Zenit | 5/16 |
 | Near threshold; still failing | Bet24, Bettery, Fonbet, Marathon, Pari, Winline | Real events and odds returned, but at least one configured live/prematch minimum was missed |
-| Source unavailable / server failure | Baltbet, BetBoom, Bet-M, Liga Stavok, MelBet | Baltbet returned repeated HTTP 503 on advertised groups; BetBoom/Liga Stavok were stopped by QRATOR; Bet-M and MelBet returned HTTP 403 from the GitHub Actions region |
+| Near threshold after partial-feed recovery | Baltbet | Successful first-party groups are now retained when sibling groups return 503, with lower request fan-out and bounded retries. Latest sample: 164 live and 2,999 prematch events with odds — one prematch event below its configured threshold |\n| Source unavailable / server failure | BetBoom, Bet-M, Liga Stavok, MelBet | BetBoom/Liga Stavok were stopped by QRATOR; Bet-M and MelBet returned HTTP 403 from the GitHub Actions region |
 | Separate Tennisi probe | Tennisi | 0 actionable priced events; several configured sports had no discovered category IDs |
 
-The MelBet implementation was improved on this branch by removing the artificial five-sport discovery cap and raising the event retrieval cap and request budgets. The current CI region still returns HTTP 403 for all tested official MelBet routes, so this code change cannot be credited with a runtime coverage gain until it is tested from a permitted network region.
+The MelBet implementation was improved on this branch by removing the artificial five-sport discovery cap and raising the event retrieval cap and request budgets. Baltbet now uses lower concurrent fan-out, bounded retries for transient 5xx/429 responses, and retains successfully fetched groups rather than discarding the whole prematch feed. The current CI region still returns HTTP 403 for all tested official MelBet routes, so this code change cannot be credited with a runtime coverage gain until it is tested from a permitted network region.
 
 ## Important data-quality limitation
 
