@@ -50,7 +50,8 @@ impl CorridorFinder {
                     if over.bookmaker_slug == under.bookmaker_slug {
                         continue;
                     }
-                    let Some(under_event) = events_by_id.get(under.event_id.as_str()).copied() else {
+                    let Some(under_event) = events_by_id.get(under.event_id.as_str()).copied()
+                    else {
                         continue;
                     };
                     if !Self::same_event(&normalizer, over_event, under_event) {
