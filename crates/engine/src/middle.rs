@@ -56,7 +56,7 @@ impl MiddleDetector {
         }
     }
 
-    /// Finds conservative total middles for odds attached to the supplied event IDs.
+    /// Finds conservative total middles across bookmaker-specific IDs for the same fixture.
     /// Handicap middles are withheld because the shared model does not yet encode
     /// canonical team-side orientation and settlement/push rules.
     pub fn find_middles(&self, events: &[Event], odds: &[Odd]) -> MiddleSearchResult {
@@ -245,7 +245,8 @@ fn same_total_market(first: &str, second: &str) -> bool {
         market
             .trim()
             .to_lowercase()
-            .replace(['_', '-'], " ")
+            .replace('_', " ")
+            .replace('-', " ")
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
