@@ -173,13 +173,13 @@ mod tests {
             make_odd("bk1-e1", "bk1", "Over", 1.90, 3.5),
             make_odd("bk2-e9", "bk2", "Under", 1.90, 2.5),
         ];
-        let reversed = vec![
-            make_odd("bk2-e9", "bk2", "Over", 1.90, 3.5),
-            make_odd("bk1-e1", "bk1", "Under", 1.90, 2.5),
+        let reversed_events = vec![
+            make_event("bk1-e1", "bk1", "Team B", "Team A"),
+            make_event("bk2-e9", "bk2", "Team A", "Team B"),
         ];
 
         assert_eq!(scanner.scan(&events, &first).len(), 1);
-        assert!(scanner.scan(&events, &reversed).is_empty());
+        assert!(scanner.scan(&reversed_events, &first).is_empty());
         assert_eq!(scanner.get_recent(10).len(), 1);
     }
 
